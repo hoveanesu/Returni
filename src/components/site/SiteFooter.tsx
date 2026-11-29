@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
-import { CONTACT } from "@/lib/site";
+import { CONTACT, PORTALS } from "@/lib/site";
 
 const col = "space-y-2 text-sm";
 const link = "text-muted hover:text-brand-green";
@@ -35,6 +35,8 @@ export function SiteFooter() {
           <Link className={`block ${link}`} href="/privacy">Privacy Policy</Link>
           <Link className={`block ${link}`} href="/terms">Terms and Conditions</Link>
         </nav>
+        <Link className={`block ${link}`} href={PORTALS.merchant.href}>{PORTALS.merchant.label}</Link>
+          <Link className={`block ${link}`} href={PORTALS.customer.href}>{PORTALS.customer.label}</Link>
 
         <div className={col}>
           <p className="font-semibold text-brand-navy">Contact</p>

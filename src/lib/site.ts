@@ -14,11 +14,11 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3
 const DETAILS: Record<string, string> = {
   company: "RETURNi",
   legalName: "RETURNi",
-  email: "hello@returni.example",
-  supportEmail: "hello@returni.example",
-  privacyEmail: "hello@returni.example",
-  phone: "+263 00 000 0000",
-  whatsapp: "+263 00 000 0000",
+  email: "returni2026@gmail.com",
+  supportEmail: "returnisupport@gmail.com",
+  privacyEmail: "returni2026@gmail.com",
+  phone: "+263 78 088 4195",
+  whatsapp: "+263 78 675 3408",
   address: "Harare, Zimbabwe",
   location: "Harare, Zimbabwe",
   city: "Harare",
@@ -46,14 +46,19 @@ function contactValue(key: string, text: string): ContactValue {
   return Object.assign([text], { display: text, href, label: text, value: text, text });
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const CONTACT: any = new Proxy(
-  {},
-  {
-    get: (_target, key) =>
-      typeof key === "string" ? contactValue(key, DETAILS[key] ?? "") : undefined,
-  }
-);
+type ContactRecord = {
+  email: ContactValue;
+  phones: ContactValue[];
+  [key: string]: ContactValue | ContactValue[];
+};
+
+export const CONTACT = new Proxy({} as ContactRecord, {
+  get: (_target, key) =>
+    typeof key === "string"
+      ? contactValue(key, DETAILS[key] ?? "")
+      : undefined,
+});
+
 
 export type NavItem = { href: string; label: string };
 
@@ -101,3 +106,8 @@ export function pageMeta({ title, description, path }: PageMetaInput): Metadata 
     },
   };
 }
+// Where the website's portal links point. Change these if a page moves.
+export const PORTALS = {
+  merchant: { href: "/merchant", label: "Merchant portal (demo)" },
+  customer: { href: "/join", label: "Customer portal (demo)" },
+};
