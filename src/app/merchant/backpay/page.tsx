@@ -1,14 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LIMITS, MOCK_MERCHANT } from "@/lib/mock";
 import { usd } from "@/lib/format";
+import { saveBackpaySettings } from "@/lib/supabase/offers";
+import { getMyMerchant } from "@/lib/supabase/sales";
 import { btnPrimary, card } from "@/lib/ui";
 
 export default function SettingsPage() {
   const [rate, setRate] = useState(MOCK_MERCHANT.ratePct);
   const [days, setDays] = useState(MOCK_MERCHANT.expiryDays);
   const [saved, setSaved] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    getMyMerchant()
+      .then((m) => {
+        setRate(m.backpay_rate_bps / 100);
+        setDays(m.backpay_expiry_days);
+        setReady(true);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  function save() {
+    setError("");
+    saveBackpaySettings(rate, days)
+      .then(() => setSaved(true))
+      .catch((e: Error) => setError(e.message));
+  }
 
   const example = Math.floor((1000 * rate) / 100);
 
@@ -64,8 +85,9 @@ export default function SettingsPage() {
         <p className="mt-2 text-xs text-muted">Changes apply to future purchases only.</p>
       </div>
 
-      {saved && <p className="rounded-xl bg-brand-green/10 px-4 py-3 text-sm text-brand-green">Saved (demo only)</p>}
-      <button className={btnPrimary} onClick={() => setSaved(true)}>Save settings</button>
+      {saved && <p className="rounded-xl bg-brand-green/10 px-4 py-3 text-sm text-brand-green">Saved. Applies to new sales.</p>}
+      {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      <button className={btnPrimary} disabled={!ready} onClick={save}>Save settings</button>
     </div>
   );
 }

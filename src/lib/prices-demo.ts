@@ -28,8 +28,10 @@ export type Offer = {
 
 export type OfferStatus = "Active" | "Scheduled" | "Paused" | "Expired" | "Limit reached";
 
-// A fixed "today" so the demo looks the same on the server and in the browser
-export const TODAY = "2026-11-25";
+// Today in Harare, as YYYY-MM-DD
+export const TODAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Harare",
+}).format(new Date());
 
 export function statusOf(o: Offer): OfferStatus {
   if (o.end < TODAY) return "Expired";

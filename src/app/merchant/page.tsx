@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "@/components/StoreProvider";
 import { getMyMerchant, lookupCustomer, saveSale, type DbCustomer } from "@/lib/supabase/sales";
 import { useMerchantData } from "@/lib/supabase/merchant-data";
+import type { DbOffer } from "@/lib/supabase/offers";
 import { Modal } from "@/components/Modal";
 import { Receipt } from "@/components/Receipt";
 import { RedeemModal } from "@/components/RedeemModal";
@@ -16,11 +17,10 @@ import { lineTotal, newKey } from "@/lib/sale";
 import {
   computeSale,
   normalizePhone,
-  redeemOffer,
   validateSale,
 } from "@/lib/engine";
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/lib/ui";
-import type { ReceiptData, RedeemResult, SaleItem } from "@/lib/types";
+import type { ReceiptData, SaleItem } from "@/lib/types";
 
 function RecordSaleInner() {
   // Shared demo store (also read by Analytics and Gold Drop)
@@ -52,7 +52,7 @@ function RecordSaleInner() {
   const [msg, setMsg] = useState<QueueResult | null>(null);
 
   const normPhone = normalizePhone(phone);
-  const [merchant, setMerchant] = useState<{ id: string; name: string } | null>(null);
+  const [merchant, setMerchant] = useState<Awaited<ReturnType<typeof getMyMerchant>> | null>(null);
   const [found, setFound] = useState<{ phone: string; data: DbCustomer | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const history = useMerchantData();
@@ -92,10 +92,26 @@ function RecordSaleInner() {
     { phone: normPhone ?? "", items, discountCents },
     customer?.registered ?? false
   );
+  const ratePct = merchant ? merchant.backpay_rate_bps / 100 : BACKPAY_RULES.ratePct;
+  const earnedCents =
+    baseCalc.qualifyingCents >= BACKPAY_RULES.minPurchaseCents
+      ? Math.min(
+          Math.floor((baseCalc.qualifyingCents * (merchant?.backpay_rate_bps ?? 0)) / 10000),
+          BACKPAY_RULES.maxRewardCents
+        )
+      : 0;
+  const redeemedCents = items.reduce((n, i) => n + (i.costCents ?? 0), 0);
   const calc = {
     ...baseCalc,
+    earnedCents,
+    redeemedCents,
+    capped: earnedCents === BACKPAY_RULES.maxRewardCents,
+    expiresAt:
+      merchant && earnedCents > 0
+        ? new Date(Date.now() + merchant.backpay_expiry_days * 86_400_000).toISOString()
+        : null,
     balanceBeforeCents: customer?.backpayCents ?? 0,
-    balanceAfterCents: (customer?.backpayCents ?? 0) + baseCalc.earnedCents,
+    balanceAfterCents: (customer?.backpayCents ?? 0) - redeemedCents + earnedCents,
   };
 
   const status = !phone.trim()
@@ -166,40 +182,25 @@ function RecordSaleInner() {
   }
 
   function removeItem(id: string) {
-    setItems((prev) => prev.filter((i) => i.id !== id || i.redemptionRef));
+    setItems((prev) => prev.filter((i) => i.id !== id));
   }
 
-  /* ---- redemption ---- */
-  function handleRedeem(key: string, p: string, offerId: string): RedeemResult {
-    const { store: next, result } = redeemOffer(storeRef.current, {
-      key,
-      phone: p,
-      offerId,
-    });
-    if (result.ok) {
-      commit(next);
-      const r = result.redemption;
-      setPhone((prev) => (normalizePhone(prev) === r.phone ? prev : r.phone));
-      setConsent(true);
-      setItems((prev) =>
-        prev.some((i) => i.redemptionRef === r.ref)
-          ? prev
-          : [
-              ...prev,
-              {
-                id: newKey(),
-                name: `${r.offerName} (RETURNi Price)`,
-                category:
-                  CATALOG.find((c) => c.name === r.offerName)?.category ??
-                  "RETURNi Price",
-                qty: 1,
-                unitCents: r.returniCents,
-                redemptionRef: r.ref,
-              },
-            ]
-      );
-    }
-    return result;
+  /* ---- redemption: nothing is spent until the sale is completed ---- */
+  function addOffer(o: DbOffer) {
+    setItems((prev) => [
+      ...prev,
+      {
+        id: newKey(),
+        name: `${o.product} (RETURNi Price)`,
+        category: o.category,
+        qty: 1,
+        unitCents: o.returniCents,
+        redemptionRef: "pending",
+        offerId: o.id,
+        costCents: o.backpayCents,
+      },
+    ]);
+    setShowRedeem(false);
   }
 
   /* ---- receipt preview and completion ---- */
@@ -217,7 +218,11 @@ function RecordSaleInner() {
   function openPreview() {
     setError("");
     const input = buildInput();
-    const problem = validateSale(storeRef.current, input);
+    const problem = validateSale(storeRef.current, {
+      ...input,
+      ref: "",
+      items: input.items.map((i) => ({ ...i, redemptionRef: undefined })),
+    });
     if (problem) {
       setError(problem);
       return;
@@ -277,7 +282,9 @@ function RecordSaleInner() {
         discountCents: sale.discount_cents,
         totalCents: sale.total_cents,
         backpayEarnedCents: sale.earned_cents,
+        backpayRedeemedCents: sale.redeemed_cents,
         balanceAfterCents: sale.balance_cents,
+        redemptionRefs: [],
         expiresAt: sale.expires_at,
         goldDropEntry: goldDrop,
       });
@@ -300,7 +307,7 @@ function RecordSaleInner() {
             totalCents: sale.total_cents,
             method: input.method,
             backpayEarnedCents: sale.earned_cents,
-            backpayRedeemedCents: 0,
+            backpayRedeemedCents: sale.redeemed_cents,
             balanceAfterCents: sale.balance_cents,
             redemptionRefs: [],
             goldDropEntry: goldDrop,
@@ -330,8 +337,7 @@ function RecordSaleInner() {
   }
 
   function clearSale() {
-    // Redeemed items stay: that BackPay is already spent
-    setItems((prev) => prev.filter((i) => i.redemptionRef));
+    setItems([]);
     setDiscountStr("");
     setError("");
   }
@@ -431,7 +437,7 @@ function RecordSaleInner() {
                           <p className="font-medium">{i.name}</p>
                           <p className="text-xs text-muted">
                             {i.redemptionRef
-                              ? `Unlocked with BackPay · ${i.redemptionRef}`
+                              ? `Uses ${usd(i.costCents ?? 0)} BackPay`
                               : i.category}
                           </p>
                         </td>
@@ -463,19 +469,13 @@ function RecordSaleInner() {
                           {usd(lineTotal(i))}
                         </td>
                         <td className="py-2 pl-2 text-right">
-                          {i.redemptionRef ? (
-                            <span className="text-xs text-muted" title="Already redeemed">
-                              Locked
-                            </span>
-                          ) : (
-                            <button
-                              aria-label={`Remove ${i.name}`}
-                              className="text-sm text-red-600 hover:underline"
-                              onClick={() => removeItem(i.id)}
-                            >
-                              Remove
-                            </button>
-                          )}
+                          <button
+                            aria-label={`Remove ${i.name}`}
+                            className="text-sm text-red-600 hover:underline"
+                            onClick={() => removeItem(i.id)}
+                          >
+                            Remove
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -612,7 +612,7 @@ function RecordSaleInner() {
 
           <div className="space-y-1.5 rounded-xl bg-surface p-3 text-sm">
             <div className="flex justify-between">
-              <span className="text-muted">BackPay earned ({BACKPAY_RULES.ratePct}%)</span>
+              <span className="text-muted">BackPay earned ({ratePct}%)</span>
               <span className="font-semibold text-brand-green">
                 +{usd(calc.earnedCents)}
               </span>
@@ -642,7 +642,7 @@ function RecordSaleInner() {
             )}
             {calc.redeemedCents > 0 && (
               <p className="text-xs text-muted">
-                Includes {usd(calc.redeemedCents)} BackPay already redeemed on this sale.
+                Includes {usd(calc.redeemedCents)} BackPay used on this sale.
               </p>
             )}
           </div>
@@ -650,8 +650,6 @@ function RecordSaleInner() {
           <button
             className="w-full rounded-xl border-2 border-brand-green bg-surface px-4 py-3 text-sm font-bold text-brand-green hover:bg-white"
             onClick={() => setShowRedeem(true)}
-            disabled
-            title="Redemption is not connected to the database yet"
           >
             Redeem BackPay
           </button>
@@ -686,11 +684,11 @@ function RecordSaleInner() {
 
       {showRedeem && (
         <RedeemModal
-          store={store}
-          initialPhone={phone}
-          lockPhone={hasRedeemed}
+          customer={customer}
+          usedCents={redeemedCents}
+          usedOfferIds={items.flatMap((i) => (i.offerId ? [i.offerId] : []))}
           onClose={() => setShowRedeem(false)}
-          onRedeem={handleRedeem}
+          onPick={addOffer}
         />
       )}
 

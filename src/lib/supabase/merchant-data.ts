@@ -12,12 +12,14 @@ export type DbCustomerRow = Customer & {
   earnedCents: number;
   redeemedCents: number;
   goldDropEntries: number;
+  returniPricesUsed: number;
 };
 
 export type MerchantData = {
   merchantName: string;
   transactions: Transaction[];
   customers: DbCustomerRow[];
+  redemptions: { createdAt: string; costCents: number }[];
 };
 
 async function fetchMerchantData(): Promise<MerchantData> {
@@ -33,7 +35,15 @@ async function fetchMerchantData(): Promise<MerchantData> {
 export const toStore = (d: MerchantData): Store => ({
   customers: d.customers,
   transactions: d.transactions,
-  redemptions: [], // redemption is not connected yet
+  redemptions: d.redemptions.map((r, i) => ({
+    ref: String(i),
+    key: String(i),
+    phone: "",
+    offerId: "",
+    offerName: "",
+    returniCents: 0,
+    ...r,
+  })),
   ledger: [],
 });
 

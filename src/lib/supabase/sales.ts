@@ -21,6 +21,7 @@ export type DbSale = {
   expires_at: string | null;
   gold_drop_entered: boolean;
   balance_cents: number;
+  redeemed_cents: number;
 };
 
 export async function getMyMerchant() {
@@ -29,11 +30,16 @@ export async function getMyMerchant() {
   if (!auth.user) throw new Error("Please sign in again.");
   const { data, error } = await supabase
     .from("merchants")
-    .select("id, name")
+    .select("id, name, backpay_rate_bps, backpay_expiry_days")
     .eq("owner_id", auth.user.id)
     .maybeSingle();
   if (error || !data) throw new Error("No business is linked to this account.");
-  return data as { id: string; name: string };
+  return data as {
+    id: string;
+    name: string;
+    backpay_rate_bps: number;
+    backpay_expiry_days: number;
+  };
 }
 
 export async function lookupCustomer(merchantId: string, phone: string) {
@@ -66,6 +72,7 @@ export async function saveSale(sale: {
       category: i.category,
       qty: i.qty,
       unit_cents: i.unitCents,
+      offer_id: i.offerId ?? null,
     })),
     p_discount_cents: sale.discountCents,
     p_payment_method: sale.method,

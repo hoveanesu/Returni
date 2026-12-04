@@ -4,15 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import {
   CATALOGUE,
   ELIGIBILITY,
-  INITIAL_OFFERS,
   TODAY,
   discountPct,
-  historyFor,
   statusOf,
   type Eligibility,
   type Offer,
   type OfferStatus,
 } from "@/lib/prices-demo";
+import { fetchOffers, saveOffer as storeOffer, type DbOffer } from "@/lib/supabase/offers";
 
 type Tab = "All Offers" | "Active" | "Scheduled" | "Paused" | "Expired";
 const TABS: Tab[] = ["All Offers", "Active", "Scheduled", "Paused", "Expired"];
@@ -182,7 +181,7 @@ function OfferForm({
   const [backpay, setBackpay] = useState(initial ? (initial.backpayCents / 100).toFixed(2) : "1.00");
   const [eligibility, setEligibility] = useState<Eligibility>(initial?.eligibility ?? "All customers");
   const [start, setStart] = useState(initial?.start ?? TODAY);
-  const [end, setEnd] = useState(initial?.end ?? "2026-12-31");
+  const [end, setEnd] = useState(initial?.end ?? `${TODAY.slice(0, 4)}-12-31`);
   const [limit, setLimit] = useState(initial?.limit != null ? String(initial.limit) : "");
   const [active, setActive] = useState(initial?.active ?? true);
   const [error, setError] = useState<string | null>(null);
@@ -327,11 +326,12 @@ function OfferForm({
 }
 
 export default function PricesPage() {
-  const [offers, setOffers] = useState<Offer[]>(INITIAL_OFFERS);
+  const [offers, setOffers] = useState<DbOffer[]>([]);
+  const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<Tab>("All Offers");
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<{ offer: Offer | null } | null>(null);
-  const [history, setHistory] = useState<Offer | null>(null);
+  const [history, setHistory] = useState<DbOffer | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   function notify(msg: string) {
@@ -361,15 +361,33 @@ export default function PricesPage() {
   const tabCount = (t: Tab) =>
     t === "All Offers" ? offers.length : offers.filter((o) => tabOf(statusOf(o)) === t).length;
 
-  function saveOffer(o: Offer) {
+  const load = () =>
+    fetchOffers()
+      .then((list) => {
+        setOffers(list);
+        setLoadError("");
+      })
+      .catch((e: Error) => setLoadError(e.message));
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function saveOffer(o: Offer) {
     const exists = offers.some((x) => x.id === o.id);
-    setOffers((prev) => (exists ? prev.map((x) => (x.id === o.id ? o : x)) : [o, ...prev]));
-    setForm(null);
-    notify(exists ? "Offer updated (demo: not saved to a database)" : "Offer created (demo: not saved to a database)");
+    try {
+      await storeOffer(exists ? o.id : null, o);
+      setForm(null);
+      await load();
+      notify(exists ? "Offer updated" : "Offer created");
+    } catch (e) {
+      setForm(null);
+      notify(`Not saved: ${e instanceof Error ? e.message : "unknown error"}`);
+    }
   }
 
   function toggle(o: Offer) {
-    setOffers((prev) => prev.map((x) => (x.id === o.id ? { ...x, active: !x.active } : x)));
+    saveOffer({ ...o, active: !o.active });
   }
 
   return (
@@ -378,9 +396,6 @@ export default function PricesPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold">RETURNi Prices</h1>
-            <span className="rounded-full bg-surface-alt px-2.5 py-0.5 text-xs font-medium text-brand-blue">
-              Demo data
-            </span>
           </div>
           <p className="text-sm text-muted">Offer exclusive prices to your RETURNi customers.</p>
         </div>
@@ -391,6 +406,12 @@ export default function PricesPage() {
           <Icon name="plus" size={16} /> Create Offer
         </button>
       </div>
+
+      {loadError && (
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </p>
+      )}
 
       {toast && (
         <p role="status" className="rounded-xl bg-brand-green/10 px-4 py-3 text-sm text-brand-green">
@@ -545,7 +566,7 @@ export default function PricesPage() {
 
       {history && (
         <Modal title={`Redemptions: ${history.product}`} onClose={() => setHistory(null)} wide>
-          {historyFor(history).length === 0 ? (
+          {history.history.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted">No one has redeemed this offer yet.</p>
           ) : (
             <div className="overflow-x-auto">
@@ -559,7 +580,7 @@ export default function PricesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {historyFor(history).map((r) => (
+                  {history.history.map((r) => (
                     <tr key={r.ref} className="border-t border-sage/40">
                       <td className="py-2">{r.ref}</td>
                       <td className="py-2">{r.customer}</td>
@@ -572,7 +593,7 @@ export default function PricesPage() {
             </div>
           )}
           <p className="mt-4 text-xs text-muted">
-            Demo data. {history.redeemed} redemptions in total. Real history comes from the BackPay ledger.
+            {history.redeemed} redemptions in total.
           </p>
         </Modal>
       )}

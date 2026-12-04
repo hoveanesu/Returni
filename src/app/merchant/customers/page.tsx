@@ -75,7 +75,7 @@ function toCustomers(data: MerchantData): DemoCustomer[] {
       backpayRedeemedCents: c.redeemedCents,
       backpayBalanceCents: c.backpayCents,
       goldDropEntries: c.goldDropEntries,
-      returniPricesUsed: 0,
+      returniPricesUsed: c.returniPricesUsed,
       segment: segmentOf(c.purchases, firstDaysAgo, lastDaysAgo),
       history: mine.slice(0, 5).map((t) => ({
         receiptNo: t.receiptNo,

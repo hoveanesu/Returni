@@ -12,6 +12,8 @@ export type Product = {
     qty: number;
     unitCents: number;
     redemptionRef?: string; // set when this line was unlocked with BackPay
+    offerId?: string;
+    costCents?: number; // BackPay this line uses when the sale is completed
   };
   
   export type Customer = {
