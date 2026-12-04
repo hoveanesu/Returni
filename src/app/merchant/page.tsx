@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/components/StoreProvider";
+import { getMyMerchant, lookupCustomer, saveSale, type DbCustomer } from "@/lib/supabase/sales";
 import { Modal } from "@/components/Modal";
 import { Receipt } from "@/components/Receipt";
 import { RedeemModal } from "@/components/RedeemModal";
@@ -53,14 +54,50 @@ function RecordSaleInner() {
   const [msg, setMsg] = useState<QueueResult | null>(null);
 
   const normPhone = normalizePhone(phone);
-  const customer = normPhone ? findCustomer(store, normPhone) : null;
+  const [merchant, setMerchant] = useState<{ id: string; name: string } | null>(null);
+  const [found, setFound] = useState<{ phone: string; data: DbCustomer | null } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    getMyMerchant().then(setMerchant).catch((e: Error) => setError(e.message));
+  }, []);
+
+  useEffect(() => {
+    if (!merchant || !normPhone) return;
+    let cancelled = false;
+    lookupCustomer(merchant.id, normPhone)
+      .then((data) => {
+        if (cancelled) return;
+        setFound({ phone: normPhone, data });
+        if (data?.registered) setConsent(true);
+      })
+      .catch((e: Error) => !cancelled && setError(e.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [merchant, normPhone]);
+
+  const db = found && found.phone === normPhone ? found.data : null;
+  const customer = db
+    ? {
+        name: db.name ?? "Customer",
+        registered: db.registered,
+        purchases: db.purchases,
+        backpayCents: db.backpay_cents,
+      }
+    : null;
   const hasRedeemed = items.some((i) => i.redemptionRef);
   const discountCents = Math.max(0, Math.round((parseFloat(discountStr) || 0) * 100));
-  const calc = computeSale(
+  const baseCalc = computeSale(
     store,
     { phone: normPhone ?? "", items, discountCents },
     customer?.registered ?? false
   );
+  const calc = {
+    ...baseCalc,
+    balanceBeforeCents: customer?.backpayCents ?? 0,
+    balanceAfterCents: (customer?.backpayCents ?? 0) + baseCalc.earnedCents,
+  };
 
   const status = !phone.trim()
     ? { text: "Enter the customer's WhatsApp number", cls: "text-muted" }
@@ -189,10 +226,10 @@ function RecordSaleInner() {
       setError(problem);
       return;
     }
-    const c = computeSale(storeRef.current, input, customer?.registered ?? false);
+    const c = calc;
     setPreview({
-      merchant: MOCK_MERCHANT.name,
-      branch: MOCK_MERCHANT.branch,
+      merchant: merchant?.name ?? "",
+      branch: "",
       receiptNo: nextReceiptNo(storeRef.current),
       ref: refInput.trim() || "Assigned when the sale is completed",
       dateTime: fmtDateTime(new Date()),
@@ -214,30 +251,76 @@ function RecordSaleInner() {
     });
   }
 
-  function handleComplete() {
+  async function handleComplete() {
+    if (saving || !preview) return;
     setError("");
-    const { store: next, result } = completeSale(storeRef.current, buildInput());
-    if (!result.ok) {
+    if (!merchant) {
       setPreview(null);
-      setError(result.error);
+      setError("Your business details are still loading. Try again.");
       return;
     }
-    commit(next);
-    setPreview(null);
-    setDone(receiptFromTx(result.tx));
-    // Queue the WhatsApp receipt. The sale is already saved, so a messaging
-    // problem never undoes it.
-    setMsg(null);
-    void queueReceipt(result.tx, consent).then(setMsg);
-    // Reset the form for the next sale
-    setPhone("");
-    setName("");
-    setConsent(false);
-    setItems([]);
-    setDiscountStr("");
-    setMethod(PAYMENT_METHODS[0]);
-    setRefInput("");
-    setSaleKey(newKey());
+    setSaving(true);
+    const input = buildInput();
+    try {
+      const sale = await saveSale({ ...input, merchantId: merchant.id });
+      const goldDrop = sale.gold_drop_entered
+        ? preview.registered
+          ? ("active" as const)
+          : ("pending" as const)
+        : ("none" as const);
+
+      setPreview(null);
+      setDone({
+        ...preview,
+        isPreview: false,
+        merchant: sale.merchant_name,
+        receiptNo: sale.receipt_number,
+        ref: sale.reference,
+        dateTime: fmtDateTime(sale.purchased_at),
+        subtotalCents: sale.subtotal_cents,
+        discountCents: sale.discount_cents,
+        totalCents: sale.total_cents,
+        backpayEarnedCents: sale.earned_cents,
+        balanceAfterCents: sale.balance_cents,
+        expiresAt: sale.expires_at,
+        goldDropEntry: goldDrop,
+      });
+
+      // Browser copy so Recent Transactions and the demo screens keep working.
+      // Supabase is the real record.
+      setMsg(null);
+      const local = completeSale(storeRef.current, input);
+      if (local.result.ok && !local.result.duplicate) {
+        const tx = {
+          ...local.result.tx,
+          receiptNo: sale.receipt_number,
+          ref: sale.reference,
+          backpayEarnedCents: sale.earned_cents,
+          balanceAfterCents: sale.balance_cents,
+          goldDropEntry: goldDrop,
+        };
+        commit({
+          ...local.store,
+          transactions: [tx, ...local.store.transactions.slice(1)],
+        });
+        void queueReceipt(tx, consent).then(setMsg);
+      }
+
+      setFound(null);
+      setPhone("");
+      setName("");
+      setConsent(false);
+      setItems([]);
+      setDiscountStr("");
+      setMethod(PAYMENT_METHODS[0]);
+      setRefInput("");
+      setSaleKey(newKey());
+    } catch (e) {
+      setPreview(null);
+      setError(`Sale not confirmed: ${e instanceof Error ? e.message : "unknown error"}`);
+    } finally {
+      setSaving(false);
+    }
   }
 
   function clearSale() {
@@ -561,6 +644,8 @@ function RecordSaleInner() {
           <button
             className="w-full rounded-xl border-2 border-brand-green bg-surface px-4 py-3 text-sm font-bold text-brand-green hover:bg-white"
             onClick={() => setShowRedeem(true)}
+            disabled
+            title="Redemption is not connected to the database yet"
           >
             Redeem BackPay
           </button>
@@ -599,8 +684,8 @@ function RecordSaleInner() {
         <Modal title="Receipt preview" onClose={() => setPreview(null)}>
           <Receipt data={preview} />
           <div className="mt-4 flex gap-2">
-            <button className={btnPrimary} onClick={handleComplete}>
-              Complete sale
+            <button className={btnPrimary} onClick={handleComplete} disabled={saving}>
+              {saving ? "Saving..." : "Complete sale"}
             </button>
             <button className={btnGhost} onClick={() => setPreview(null)}>
               Back to edit
