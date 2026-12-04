@@ -1,6 +1,6 @@
-"use client";
+﻿"use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BarChart } from "@/components/BarChart";
 import { useStore } from "@/components/StoreProvider";
 import { computeAnalytics } from "@/lib/analytics";
@@ -42,7 +42,11 @@ function ChartCard({
 
 function AnalyticsInner() {
   const { store, reset } = useStore();
-  const [now] = useState(() => new Date());
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+  }, []);
+  if (!now) return <p className="text-sm text-muted">Loading analytics...</p>;
   const a = computeAnalytics(store, now);
   const newPct = a.totalCustomers
     ? Math.round((100 * a.newCustomers) / a.totalCustomers)
@@ -104,7 +108,7 @@ function AnalyticsInner() {
         <Kpi
           label="Repeat purchase rate"
           value={`${a.repeatRatePct}%`}
-          note="Returning ÷ all customers"
+          note="Returning Ã· all customers"
         />
       </div>
 
@@ -125,7 +129,7 @@ function AnalyticsInner() {
         <Kpi
           label="Gold Drop entries"
           value={String(a.goldConfirmedMonth + a.goldHeldMonth)}
-          note={`${a.goldConfirmedMonth} confirmed · ${a.goldHeldMonth} held, this month`}
+          note={`${a.goldConfirmedMonth} confirmed Â· ${a.goldHeldMonth} held, this month`}
         />
       </div>
 
@@ -207,7 +211,7 @@ export default function AnalyticsPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold">Analytics</h1>
-        <p className="mt-2 text-sm text-muted">Loading…</p>
+        <p className="mt-2 text-sm text-muted">Loadingâ€¦</p>
       </div>
     );
   }
