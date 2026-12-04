@@ -24,8 +24,10 @@ function StatusBadge({ status }: { status: Transaction["status"] }) {
 
 export function RecentTransactions({
   transactions,
+  merchantName,
 }: {
   transactions: Transaction[];
+  merchantName: string;
 }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
@@ -134,7 +136,7 @@ export function RecentTransactions({
 
       {view?.mode === "receipt" && (
         <Modal title={`Receipt ${view.tx.receiptNo}`} onClose={() => setView(null)}>
-          <Receipt data={receiptFromTx(view.tx)} />
+          <Receipt data={{ ...receiptFromTx(view.tx), merchant: merchantName, branch: "" }} />
           <button className={`${btnGhost} mt-4 w-full`} onClick={() => setView(null)}>
             Close
           </button>

@@ -1,12 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  CUSTOMERS,
-  isoDaysAgo,
-  type DemoCustomer,
-  type Segment,
-} from "@/lib/customers-demo";
+import { segmentOf, type DemoCustomer, type Segment } from "@/lib/customers-demo";
+import { useMerchantData, type MerchantData } from "@/lib/supabase/merchant-data";
 
 const PAGE_SIZE = 8;
 
@@ -45,17 +41,51 @@ const AVATARS = [
 ];
 const avatarCls = (id: string) => AVATARS[Number(id.slice(1)) % AVATARS.length];
 
-const STATS = (() => {
-  const total = CUSTOMERS.length;
-  const repeat = CUSTOMERS.filter((c) => c.purchases >= 2).length;
+function statsOf(list: DemoCustomer[]) {
+  const total = list.length;
+  const repeat = list.filter((c) => c.purchases >= 2).length;
   return {
     total,
-    newCount: CUSTOMERS.filter((c) => c.firstDaysAgo <= 30).length,
+    newCount: list.filter((c) => c.firstDaysAgo <= 30).length,
     repeat,
-    repeatPct: Math.round((repeat / total) * 100),
-    inactive: CUSTOMERS.filter((c) => c.segment === "Inactive").length,
+    repeatPct: total ? Math.round((repeat / total) * 100) : 0,
+    inactive: list.filter((c) => c.segment === "Inactive").length,
   };
-})();
+}
+
+const isoDaysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+const daysSince = (iso: string) =>
+  Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
+
+function toCustomers(data: MerchantData): DemoCustomer[] {
+  return data.customers.map((c, i) => {
+    const mine = data.transactions.filter((t) => t.phone === c.phone);
+    const firstDaysAgo = daysSince(c.firstSeenAt);
+    const lastDaysAgo = daysSince(c.lastSeenAt);
+    return {
+      id: `c${i + 1}`,
+      name: c.name,
+      phone: c.phone,
+      registered: c.registered,
+      firstDaysAgo,
+      lastDaysAgo,
+      purchases: c.purchases,
+      totalSpendCents: c.totalSpendCents,
+      backpayEarnedCents: c.earnedCents,
+      backpayRedeemedCents: c.redeemedCents,
+      backpayBalanceCents: c.backpayCents,
+      goldDropEntries: c.goldDropEntries,
+      returniPricesUsed: 0,
+      segment: segmentOf(c.purchases, firstDaysAgo, lastDaysAgo),
+      history: mine.slice(0, 5).map((t) => ({
+        receiptNo: t.receiptNo,
+        date: t.createdAt,
+        totalCents: t.totalCents,
+        backpayCents: t.backpayEarnedCents,
+      })),
+    };
+  });
+}
 
 const ICONS = {
   users: (
@@ -273,13 +303,15 @@ function CustomerDetail({ c, onClose }: { c: DemoCustomer; onClose: () => void }
           </table>
         </div>
 
-        <p className="mt-4 text-xs text-muted">Demo data. Real history comes from the database.</p>
       </div>
     </div>
   );
 }
 
 export default function CustomersPage() {
+  const { data, error } = useMerchantData();
+  const customers = useMemo(() => (data ? toCustomers(data) : []), [data]);
+  const stats = statsOf(customers);
   const [query, setQuery] = useState("");
   const [segment, setSegment] = useState<SegmentFilter>("All");
   const [reg, setReg] = useState<RegFilter>("All");
@@ -291,7 +323,7 @@ export default function CustomersPage() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const digits = q.replace(/\D/g, "");
-    const filtered = CUSTOMERS.filter((c) => {
+    const filtered = customers.filter((c) => {
       if (segment !== "All" && c.segment !== segment) return false;
       if (reg === "Registered" && !c.registered) return false;
       if (reg === "Not registered" && c.registered) return false;
@@ -307,7 +339,7 @@ export default function CustomersPage() {
       if (sort === "name") return a.name.localeCompare(b.name);
       return a.lastDaysAgo - b.lastDaysAgo;
     });
-  }, [query, segment, reg, sort]);
+  }, [customers, query, segment, reg, sort]);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pageCount);
@@ -352,7 +384,7 @@ export default function CustomersPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "returni-customers-demo.csv";
+    a.download = "returni-customers.csv";
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -365,11 +397,13 @@ export default function CustomersPage() {
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold">Customer Management</h1>
-          <span className="rounded-full bg-surface-alt px-2.5 py-0.5 text-xs font-medium text-brand-blue">
-            Demo data
-          </span>
         </div>
         <p className="text-sm text-muted">Know your customers. Grow your business.</p>
+        {!data && (
+          <p className={`mt-2 text-sm ${error ? "text-red-700" : "text-muted"}`}>
+            {error || "Loading customers..."}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -463,16 +497,16 @@ export default function CustomersPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon="users" label="Total Customers" value={String(STATS.total)} tone="bg-brand-green/10 text-brand-green" />
-        <StatCard icon="trend" label="New This Month" value={String(STATS.newCount)} tone="bg-brand-blue/10 text-brand-blue" />
+        <StatCard icon="users" label="Total Customers" value={String(stats.total)} tone="bg-brand-green/10 text-brand-green" />
+        <StatCard icon="trend" label="New This Month" value={String(stats.newCount)} tone="bg-brand-blue/10 text-brand-blue" />
         <StatCard
           icon="repeat"
           label="Repeat Customers"
-          value={String(STATS.repeat)}
-          sub={`${STATS.repeatPct}% of customers`}
+          value={String(stats.repeat)}
+          sub={`${stats.repeatPct}% of customers`}
           tone="bg-indigo-100 text-indigo-600"
         />
-        <StatCard icon="clock" label="Inactive (30+ days)" value={String(STATS.inactive)} tone="bg-amber-100 text-amber-600" />
+        <StatCard icon="clock" label="Inactive (30+ days)" value={String(stats.inactive)} tone="bg-amber-100 text-amber-600" />
       </div>
 
       <div className="rounded-2xl border border-sage/60 bg-surface shadow-sm">
@@ -527,7 +561,7 @@ export default function CustomersPage() {
 
         {rows.length === 0 && (
           <div className="px-4 py-10 text-center">
-            <p className="font-medium">No customers match your search</p>
+            <p className="font-medium">{customers.length ? "No customers match your search" : "No customers yet"}</p>
             <p className="mt-1 text-sm text-muted">Try a different name, number or filter.</p>
             <button
               onClick={clearFilters}

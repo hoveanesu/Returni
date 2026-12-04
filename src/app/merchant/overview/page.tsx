@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { BarChart } from "@/components/BarChart";
-import { useStore } from "@/components/StoreProvider";
 import { computeAnalytics } from "@/lib/analytics";
 import { usd } from "@/lib/format";
+import { toStore, useMerchantData, type MerchantData } from "@/lib/supabase/merchant-data";
 import { btnGhost, cardCls } from "@/lib/ui";
 
 function Kpi({
@@ -40,14 +40,13 @@ function ChartCard({
   );
 }
 
-function AnalyticsInner() {
-  const { store, reset } = useStore();
+function AnalyticsInner({ data, reload }: { data: MerchantData; reload: () => void }) {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     setNow(new Date());
   }, []);
   if (!now) return <p className="text-sm text-muted">Loading analytics...</p>;
-  const a = computeAnalytics(store, now);
+  const a = computeAnalytics(toStore(data), now);
   const newPct = a.totalCustomers
     ? Math.round((100 * a.newCustomers) / a.totalCustomers)
     : 0;
@@ -61,28 +60,10 @@ function AnalyticsInner() {
             Track your performance and customer growth
           </p>
         </div>
-        <button
-          className={btnGhost}
-          onClick={() => {
-            if (
-              window.confirm(
-                "Reset demo data? This removes the sales you recorded here and restores the sample data."
-              )
-            )
-              reset();
-          }}
-        >
-          Reset demo data
+        <button className={btnGhost} onClick={reload}>
+          Refresh
         </button>
       </div>
-
-      {a.sampleTx > 0 && (
-        <p className="mb-5 rounded-xl bg-surface-alt px-4 py-3 text-sm text-brand-blue">
-          {a.sampleTx} of {a.totalTx} recorded transactions are sample data, so
-          these figures are not real business results. Sales you record on the
-          Record Sale screen are added automatically.
-        </p>
-      )}
 
       <h2 className="mb-2 text-sm font-semibold text-muted">Sales</h2>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -108,7 +89,7 @@ function AnalyticsInner() {
         <Kpi
           label="Repeat purchase rate"
           value={`${a.repeatRatePct}%`}
-          note="Returning Ã· all customers"
+          note="Returning ÷ all customers"
         />
       </div>
 
@@ -129,7 +110,7 @@ function AnalyticsInner() {
         <Kpi
           label="Gold Drop entries"
           value={String(a.goldConfirmedMonth + a.goldHeldMonth)}
-          note={`${a.goldConfirmedMonth} confirmed Â· ${a.goldHeldMonth} held, this month`}
+          note={`${a.goldConfirmedMonth} confirmed · ${a.goldHeldMonth} held, this month`}
         />
       </div>
 
@@ -206,14 +187,16 @@ function AnalyticsInner() {
 }
 
 export default function AnalyticsPage() {
-  const { loaded } = useStore();
-  if (!loaded) {
+  const { data, error, reload } = useMerchantData();
+  if (!data) {
     return (
       <div>
         <h1 className="text-2xl font-bold">Analytics</h1>
-        <p className="mt-2 text-sm text-muted">Loadingâ€¦</p>
+        <p className={`mt-2 text-sm ${error ? "text-red-700" : "text-muted"}`}>
+          {error || "Loading…"}
+        </p>
       </div>
     );
   }
-  return <AnalyticsInner />;
+  return <AnalyticsInner data={data} reload={reload} />;
 }

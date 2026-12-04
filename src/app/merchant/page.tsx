@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "@/components/StoreProvider";
 import { getMyMerchant, lookupCustomer, saveSale, type DbCustomer } from "@/lib/supabase/sales";
+import { useMerchantData } from "@/lib/supabase/merchant-data";
 import { Modal } from "@/components/Modal";
 import { Receipt } from "@/components/Receipt";
 import { RedeemModal } from "@/components/RedeemModal";
@@ -11,12 +12,9 @@ import { ReceiptMessageStatus } from "@/components/ReceiptMessageStatus";
 import { queueReceipt, type QueueResult } from "@/lib/messaging/client";
 import { fmtDateTime, usd } from "@/lib/format";
 import { BACKPAY_RULES, CATALOG, MOCK_MERCHANT, PAYMENT_METHODS } from "@/lib/mock";
-import { lineTotal, newKey, receiptFromTx } from "@/lib/sale";
+import { lineTotal, newKey } from "@/lib/sale";
 import {
-  completeSale,
   computeSale,
-  findCustomer,
-  nextReceiptNo,
   normalizePhone,
   redeemOffer,
   validateSale,
@@ -57,6 +55,7 @@ function RecordSaleInner() {
   const [merchant, setMerchant] = useState<{ id: string; name: string } | null>(null);
   const [found, setFound] = useState<{ phone: string; data: DbCustomer | null } | null>(null);
   const [saving, setSaving] = useState(false);
+  const history = useMerchantData();
 
   useEffect(() => {
     getMyMerchant().then(setMerchant).catch((e: Error) => setError(e.message));
@@ -112,9 +111,6 @@ function RecordSaleInner() {
   /* ---- phone ---- */
   function onPhone(v: string) {
     setPhone(v);
-    const n = normalizePhone(v);
-    const c = n ? findCustomer(storeRef.current, n) : null;
-    if (c?.registered) setConsent(true);
   }
 
   /* ---- items ---- */
@@ -230,7 +226,7 @@ function RecordSaleInner() {
     setPreview({
       merchant: merchant?.name ?? "",
       branch: "",
-      receiptNo: nextReceiptNo(storeRef.current),
+      receiptNo: "Assigned when saved",
       ref: refInput.trim() || "Assigned when the sale is completed",
       dateTime: fmtDateTime(new Date()),
       customerName: customer?.name ?? (name.trim() || "New customer"),
@@ -286,24 +282,34 @@ function RecordSaleInner() {
         goldDropEntry: goldDrop,
       });
 
-      // Browser copy so Recent Transactions and the demo screens keep working.
-      // Supabase is the real record.
+      // The sale is saved. Refresh the list, then queue the WhatsApp receipt.
+      history.reload();
       setMsg(null);
-      const local = completeSale(storeRef.current, input);
-      if (local.result.ok && !local.result.duplicate) {
-        const tx = {
-          ...local.result.tx,
-          receiptNo: sale.receipt_number,
-          ref: sale.reference,
-          backpayEarnedCents: sale.earned_cents,
-          balanceAfterCents: sale.balance_cents,
-          goldDropEntry: goldDrop,
-        };
-        commit({
-          ...local.store,
-          transactions: [tx, ...local.store.transactions.slice(1)],
-        });
-        void queueReceipt(tx, consent).then(setMsg);
+      if (!sale.duplicate) {
+        void queueReceipt(
+          {
+            key: input.key,
+            receiptNo: sale.receipt_number,
+            ref: sale.reference,
+            phone: input.phone,
+            customerName: preview.customerName,
+            registered: preview.registered,
+            items: input.items,
+            subtotalCents: sale.subtotal_cents,
+            discountCents: sale.discount_cents,
+            totalCents: sale.total_cents,
+            method: input.method,
+            backpayEarnedCents: sale.earned_cents,
+            backpayRedeemedCents: 0,
+            balanceAfterCents: sale.balance_cents,
+            redemptionRefs: [],
+            goldDropEntry: goldDrop,
+            expiresAt: sale.expires_at,
+            createdAt: sale.purchased_at,
+            status: "Completed",
+          },
+          consent
+        ).then(setMsg);
       }
 
       setFound(null);
@@ -668,7 +674,15 @@ function RecordSaleInner() {
         </aside>
       </div>
 
-      <RecentTransactions transactions={store.transactions} />
+      {history.error && (
+        <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          Could not load transactions: {history.error}
+        </p>
+      )}
+      <RecentTransactions
+        transactions={history.data?.transactions ?? []}
+        merchantName={history.data?.merchantName ?? ""}
+      />
 
       {showRedeem && (
         <RedeemModal
