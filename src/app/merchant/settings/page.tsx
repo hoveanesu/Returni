@@ -10,7 +10,9 @@ import {
   PERMISSIONS,
   ROLES,
   useSettings,
+  type BackPayInfo,
   type Branch,
+  type SaveResult,
   type Role,
   type Settings,
   type StaffMember,
@@ -99,10 +101,15 @@ function StatusRow({
 function SettingsInner({
   initial,
   save,
+  backpay,
 }: {
   initial: Settings;
-  save: (s: Settings) => boolean;
+  save: (s: Settings) => Promise<SaveResult>;
+  backpay: BackPayInfo | null;
 }) {
+  const ratePct = backpay?.ratePct ?? BACKPAY_RULES.ratePct;
+  const expiryDays = backpay?.expiryDays ?? BACKPAY_RULES.expiryDays;
+  const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<Settings>(initial);
   const [lastSaved, setLastSaved] = useState<Settings>(initial);
   const [tab, setTab] = useState<Tab>("Business Profile");
@@ -172,20 +179,21 @@ function SettingsInner({
     return null;
   }
 
-  function handleSave() {
+  async function handleSave() {
     const problem = validate();
     if (problem) {
       setMsg({ ok: false, text: problem });
       return;
     }
-    if (save(draft)) {
-      setLastSaved(draft);
-      setMsg({ ok: true, text: "Settings saved in this browser." });
+    setSaving(true);
+    const r = await save(draft);
+    setSaving(false);
+    if (r.ok) {
+      setDraft(r.settings);
+      setLastSaved(r.settings);
+      setMsg({ ok: true, text: "Settings saved." });
     } else {
-      setMsg({
-        ok: false,
-        text: "Could not save. Browser storage may be full: try a smaller logo.",
-      });
+      setMsg({ ok: false, text: r.error });
     }
   }
 
@@ -204,7 +212,7 @@ function SettingsInner({
           {dirty && (
             <span className="text-xs font-medium text-brand-blue">Unsaved changes</span>
           )}
-          <button className={btnPrimary} onClick={handleSave} disabled={!dirty}>
+          <button className={btnPrimary} onClick={handleSave} disabled={!dirty || saving}>
             Save changes
           </button>
         </div>
@@ -358,10 +366,10 @@ function SettingsInner({
             <div className="space-y-2 text-sm">
               {[
                 ["BackPay", "Enabled"],
-                ["Reward percentage", `${BACKPAY_RULES.ratePct}%`],
+                ["Reward percentage", `${ratePct}%`],
                 ["Minimum purchase", usd(BACKPAY_RULES.minPurchaseCents)],
                 ["Maximum reward per sale", usd(BACKPAY_RULES.maxRewardCents)],
-                ["Reward expiry", `${BACKPAY_RULES.expiryDays} days`],
+                ["Reward expiry", `${expiryDays} days`],
               ].map(([k, v]) => (
                 <div
                   key={k}
@@ -373,7 +381,7 @@ function SettingsInner({
               ))}
             </div>
             <p className="mt-3 rounded-xl bg-surface-alt px-3 py-2 text-xs text-brand-blue">
-              Customers earn {BACKPAY_RULES.ratePct}% BackPay on qualifying purchases.
+              Customers earn {ratePct}% BackPay on qualifying purchases.
             </p>
           </section>
         </div>
@@ -527,11 +535,11 @@ function SettingsInner({
                         <td key={r} className="py-2 text-center">
                           {perm.roles.includes(r) ? (
                             <span className="font-semibold text-brand-green" aria-label="Allowed">
-                              ✓
+                              âœ“
                             </span>
                           ) : (
                             <span className="text-muted" aria-label="Not allowed">
-                              –
+                              â€“
                             </span>
                           )}
                         </td>
@@ -767,7 +775,7 @@ function SettingsInner({
 }
 
 export default function SettingsPage() {
-  const { saved, save, loaded } = useSettings();
+  const { saved, save, loaded, backpay, loadError } = useSettings();
   if (!loaded) {
     return (
       <div>
@@ -776,5 +784,15 @@ export default function SettingsPage() {
       </div>
     );
   }
-  return <SettingsInner initial={saved} save={save} />;
+  if (loadError) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold">Settings</h1>
+        <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          Could not load settings: {loadError}
+        </p>
+      </div>
+    );
+  }
+  return <SettingsInner initial={saved} save={save} backpay={backpay} />;
 }
