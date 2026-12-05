@@ -5,6 +5,7 @@ import { useStore } from "@/components/StoreProvider";
 import { getMyMerchant, lookupCustomer, saveSale, type DbCustomer } from "@/lib/supabase/sales";
 import { useMerchantData } from "@/lib/supabase/merchant-data";
 import type { DbOffer } from "@/lib/supabase/offers";
+import { fetchProducts, type DbProduct } from "@/lib/supabase/products";
 import { Modal } from "@/components/Modal";
 import { Receipt } from "@/components/Receipt";
 import { RedeemModal } from "@/components/RedeemModal";
@@ -12,7 +13,7 @@ import { RecentTransactions } from "@/components/RecentTransactions";
 import { ReceiptMessageStatus } from "@/components/ReceiptMessageStatus";
 import { queueReceipt, type QueueResult } from "@/lib/messaging/client";
 import { fmtDateTime, usd } from "@/lib/format";
-import { BACKPAY_RULES, CATALOG, MOCK_MERCHANT, PAYMENT_METHODS } from "@/lib/mock";
+import { BACKPAY_RULES, PAYMENT_METHODS } from "@/lib/mock";
 import { lineTotal, newKey } from "@/lib/sale";
 import {
   computeSale,
@@ -37,7 +38,7 @@ function RecordSaleInner() {
   const [saleKey, setSaleKey] = useState(newKey);
 
   // Add-item controls
-  const [productId, setProductId] = useState(CATALOG[0].id);
+  const [productId, setProductId] = useState("");
   const [addQty, setAddQty] = useState(1);
   const [custom, setCustom] = useState(false);
   const [customName, setCustomName] = useState("");
@@ -56,6 +57,17 @@ function RecordSaleInner() {
   const [found, setFound] = useState<{ phone: string; data: DbCustomer | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const history = useMerchantData();
+  const [catalog, setCatalog] = useState<DbProduct[]>([]);
+
+  useEffect(() => {
+    fetchProducts()
+      .then((list) => {
+        const active = list.filter((p) => p.active);
+        setCatalog(active);
+        setProductId(active[0]?.id ?? "");
+      })
+      .catch((e: Error) => setError(e.message));
+  }, []);
 
   useEffect(() => {
     getMyMerchant().then(setMerchant).catch((e: Error) => setError(e.message));
@@ -144,9 +156,9 @@ function RecordSaleInner() {
         return;
       }
     } else {
-      const p = CATALOG.find((x) => x.id === productId);
+      const p = catalog.find((x) => x.id === productId);
       if (!p) {
-        setError("Choose a product or service.");
+        setError("Add products on the Products tab, or use a custom item.");
         return;
       }
       itemName = p.name;
@@ -495,7 +507,8 @@ function RecordSaleInner() {
                       value={productId}
                       onChange={(e) => setProductId(e.target.value)}
                     >
-                      {CATALOG.map((p) => (
+                      {catalog.length === 0 && <option value="">No products yet</option>}
+                      {catalog.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} · {usd(p.priceCents)} ({p.category})
                         </option>
