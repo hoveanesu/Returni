@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CUSTOMERS } from "@/lib/customers-demo";
+import { segmentOf } from "@/lib/customers-demo";
+import { useMerchantData } from "@/lib/supabase/merchant-data";
+import { fetchPromotions, savePromotion } from "@/lib/supabase/promotions";
+import { getMyMerchant } from "@/lib/supabase/sales";
 import {
   AUDIENCES,
-  BASE_RATE_PCT,
-  INITIAL_PROMOTIONS,
   MAX_RATE_PCT,
   PROMO_TYPES,
   statusOf,
@@ -183,8 +184,9 @@ function Modal({
 const inputCls =
   "w-full rounded-xl border border-sage bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand-green focus:ring-2 focus:ring-brand-green/30";
 
-const audienceSize = (a: Audience) =>
-  a === "All customers" ? CUSTOMERS.length : CUSTOMERS.filter((c) => c.segment === a).length;
+type Shop = { name: string; ratePct: number };
+
+const daysSince = (iso: string) => Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
 
 function headline(p: Promotion): string {
   if (p.type === "BackPay Boost") return `Earn ${p.boostPct ?? ""}% BackPay on your next purchase!`;
@@ -192,23 +194,27 @@ function headline(p: Promotion): string {
   return p.name;
 }
 
-function suggest(type: PromoType, boost: string, discount: string, end: string, products: string): string {
+function suggest(type: PromoType, boost: string, discount: string, end: string, products: string, shop: string): string {
   const until = end ? ` until ${fmtDay(end)}` : "";
   if (type === "BackPay Boost") {
-    return `Earn ${boost || "10"}% BackPay on your next purchase at Demo Store${until}! Reply STOP to opt out.`;
+    return `Earn ${boost || "10"}% BackPay on your next purchase at ${shop}${until}! Reply STOP to opt out.`;
   }
   if (type === "Limited-time discount") {
-    return `${discount || "10"}% off ${products || "selected items"} at Demo Store${until}. Reply STOP to opt out.`;
+    return `${discount || "10"}% off ${products || "selected items"} at ${shop}${until}. Reply STOP to opt out.`;
   }
-  return `Unlock exclusive RETURNi Prices on ${products || "selected products"} at Demo Store${until}. Use your BackPay in store. Reply STOP to opt out.`;
+  return `Unlock exclusive RETURNi Prices on ${products || "selected products"} at ${shop}${until}. Use your BackPay in store. Reply STOP to opt out.`;
 }
 
 function PromoForm({
   initial,
+  shop,
+  sizeOf,
   onSave,
   onClose,
 }: {
   initial: Promotion | null;
+  shop: Shop;
+  sizeOf: (a: Audience) => number;
   onSave: (p: Promotion) => void;
   onClose: () => void;
 }) {
@@ -234,9 +240,9 @@ function PromoForm({
 
     if (!name.trim()) return setError("Give the promotion a name.");
     if (launch) {
-      if (type === "BackPay Boost" && !(boostN > BASE_RATE_PCT && boostN <= MAX_RATE_PCT)) {
+      if (type === "BackPay Boost" && !(boostN > shop.ratePct && boostN <= MAX_RATE_PCT)) {
         return setError(
-          `A BackPay boost must be higher than your normal rate (${BASE_RATE_PCT}%) and no more than the platform limit (${MAX_RATE_PCT}%).`
+          `A BackPay boost must be higher than your normal rate (${shop.ratePct}%) and no more than the platform limit (${MAX_RATE_PCT}%).`
         );
       }
       if (type === "Limited-time discount" && !(discN >= 1 && discN <= 90)) {
@@ -302,7 +308,7 @@ function PromoForm({
           {type === "BackPay Boost" && (
             <label className="text-sm font-medium">
               Boosted BackPay rate (%)
-              <input className={`${inputCls} mt-1`} inputMode="decimal" value={boost} onChange={(e) => setBoost(e.target.value)} placeholder={`Above ${BASE_RATE_PCT}, up to ${MAX_RATE_PCT}`} />
+              <input className={`${inputCls} mt-1`} inputMode="decimal" value={boost} onChange={(e) => setBoost(e.target.value)} placeholder={`Above ${shop.ratePct}, up to ${MAX_RATE_PCT}`} />
             </label>
           )}
           {type === "Limited-time discount" && (
@@ -328,7 +334,7 @@ function PromoForm({
               ))}
             </select>
             <span className="mt-1 block text-xs font-normal text-muted">
-              About {audienceSize(audience)} customers. Only those who agreed to WhatsApp messages are contacted.
+              About {sizeOf(audience)} customers. Only those who agreed to WhatsApp messages are contacted.
             </span>
           </label>
           <label className="text-sm font-medium">
@@ -352,7 +358,7 @@ function PromoForm({
             </label>
             <button
               type="button"
-              onClick={() => setMessage(suggest(type, boost, discount, end, products))}
+              onClick={() => setMessage(suggest(type, boost, discount, end, products, shop.name))}
               className="text-xs font-semibold text-brand-green hover:underline"
             >
               Use suggested message
@@ -366,7 +372,7 @@ function PromoForm({
             onChange={(e) => setMessage(e.target.value)}
           />
           <p className="mt-1 text-xs text-muted">
-            {message.length}/400 characters. Demo: nothing is sent to real customers.
+            {message.length}/400 characters. Messages are not sent yet.
           </p>
         </div>
 
@@ -432,7 +438,10 @@ function Metric({ label, value }: { label: string; value: string }) {
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "–");
 
 export default function PromotionsPage() {
-  const [promos, setPromos] = useState<Promotion[]>(INITIAL_PROMOTIONS);
+  const [promos, setPromos] = useState<Promotion[]>([]);
+  const [shop, setShop] = useState<Shop | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const { data } = useMerchantData();
   const [tab, setTab] = useState<Tab>("All");
   const [form, setForm] = useState<{ promo: Promotion | null } | null>(null);
   const [view, setView] = useState<Promotion | null>(null);
@@ -457,19 +466,44 @@ export default function PromotionsPage() {
   const rows = promos.filter((p) => tab === "All" || statusOf(p) === tab);
   const tabCount = (t: Tab) => (t === "All" ? promos.length : promos.filter((p) => statusOf(p) === t).length);
 
-  function save(p: Promotion) {
+  const load = () =>
+    fetchPromotions()
+      .then((list) => {
+        setPromos(list);
+        setLoadError("");
+      })
+      .catch((e: Error) => setLoadError(e.message));
+
+  useEffect(() => {
+    load();
+    getMyMerchant()
+      .then((m) => setShop({ name: m.name, ratePct: m.backpay_rate_bps / 100 }))
+      .catch((e: Error) => setLoadError(e.message));
+  }, []);
+
+  function sizeOf(a: Audience) {
+    const list = data?.customers ?? [];
+    if (a === "All customers") return list.length;
+    return list.filter(
+      (c) => segmentOf(c.purchases, daysSince(c.firstSeenAt), daysSince(c.lastSeenAt)) === a
+    ).length;
+  }
+
+  async function save(p: Promotion) {
     const exists = promos.some((x) => x.id === p.id);
-    setPromos((prev) => (exists ? prev.map((x) => (x.id === p.id ? p : x)) : [p, ...prev]));
-    setForm(null);
-    notify(
-      p.draft
-        ? "Draft saved (demo: not saved to a database)"
-        : "Promotion saved. Demo: no WhatsApp messages were sent."
-    );
+    try {
+      await savePromotion(exists ? p.id : null, p);
+      setForm(null);
+      await load();
+      notify(p.draft ? "Draft saved" : "Promotion saved. No messages were sent.");
+    } catch (e) {
+      notify(`Not saved: ${e instanceof Error ? e.message : "unknown error"}`);
+      setForm(null);
+    }
   }
 
   function togglePause(p: Promotion) {
-    setPromos((prev) => prev.map((x) => (x.id === p.id ? { ...x, paused: !x.paused } : x)));
+    save({ ...p, paused: !p.paused });
   }
 
   return (
@@ -483,19 +517,28 @@ export default function PromotionsPage() {
               </span>
               Promotions
             </h1>
-            <span className="rounded-full bg-surface-alt px-2.5 py-0.5 text-xs font-medium text-brand-blue">
-              Demo data
-            </span>
           </div>
           <p className="text-sm text-muted">Create and manage campaigns to engage your customers.</p>
         </div>
         <button
           onClick={() => setForm({ promo: null })}
+          disabled={!shop}
           className="flex items-center gap-2 rounded-xl bg-brand-green px-4 py-2.5 text-sm font-semibold text-white hover:brightness-95"
         >
           <Icon name="plus" size={16} /> New Promotion
         </button>
       </div>
+
+      <p className="rounded-xl bg-surface-alt px-4 py-3 text-sm text-brand-blue">
+        Campaigns are saved, but they do not yet change prices or BackPay at checkout, and no
+        messages are sent.
+      </p>
+
+      {loadError && (
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </p>
+      )}
 
       {toast && (
         <p role="status" className="rounded-xl bg-brand-green/10 px-4 py-3 text-sm text-brand-green">
@@ -618,12 +661,20 @@ export default function PromotionsPage() {
       </div>
 
       <p className="text-xs text-muted">
-        WhatsApp messages in this demo are simulated. Real sending needs a connected WhatsApp Business
+        WhatsApp sending is not connected. Real sending needs a connected WhatsApp Business
         account and only reaches customers who agreed to receive messages. BackPay boosts stay within
         the platform limit of {MAX_RATE_PCT}%.
       </p>
 
-      {form && <PromoForm initial={form.promo} onSave={save} onClose={() => setForm(null)} />}
+      {form && shop && (
+        <PromoForm
+          initial={form.promo}
+          shop={shop}
+          sizeOf={sizeOf}
+          onSave={save}
+          onClose={() => setForm(null)}
+        />
+      )}
 
       {view && (
         <Modal title={view.name} onClose={() => setView(null)} wide>
@@ -666,7 +717,7 @@ export default function PromotionsPage() {
 
           <h3 className="mb-1 mt-5 text-sm font-semibold">WhatsApp message</h3>
           <p className="rounded-xl bg-surface-alt p-3 text-sm">{view.message || "No message written yet."}</p>
-          <p className="mt-3 text-xs text-muted">Demo data. Real results come from delivery reports and sales records.</p>
+          <p className="mt-3 text-xs text-muted">Results appear once sending and tracking are connected.</p>
         </Modal>
       )}
     </div>

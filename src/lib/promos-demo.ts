@@ -8,8 +8,10 @@ export const AUDIENCES: Audience[] = ["All customers", "New", "Returning", "Freq
 
 export type PromoStatus = "Draft" | "Scheduled" | "Active" | "Paused" | "Completed";
 
-// A fixed "today" so the demo looks the same on the server and in the browser
-export const TODAY = "2026-11-25";
+// Today in Harare, as YYYY-MM-DD
+export const TODAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Harare",
+}).format(new Date());
 export const BASE_RATE_PCT = 3; // this merchant's normal BackPay rate
 export const MAX_RATE_PCT = 10; // platform limit
 
