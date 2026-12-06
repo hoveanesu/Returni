@@ -323,7 +323,7 @@ function PromoForm({
             </p>
           )}
           <label className="text-sm font-medium">
-            Eligible products or services
+            Eligible products or services (All products, or names/categories separated by commas)
             <input className={`${inputCls} mt-1`} value={products} onChange={(e) => setProducts(e.target.value)} />
           </label>
           <label className="text-sm font-medium">
@@ -530,8 +530,9 @@ export default function PromotionsPage() {
       </div>
 
       <p className="rounded-xl bg-surface-alt px-4 py-3 text-sm text-brand-blue">
-        Campaigns are saved, but they do not yet change prices or BackPay at checkout, and no
-        messages are sent.
+        Active BackPay Boosts and discounts apply automatically at Record Sale, one per sale,
+        until the budget is used. RETURNi Prices campaigns do not change checkout. No messages
+        are sent.
       </p>
 
       {loadError && (
@@ -717,7 +718,7 @@ export default function PromotionsPage() {
 
           <h3 className="mb-1 mt-5 text-sm font-semibold">WhatsApp message</h3>
           <p className="rounded-xl bg-surface-alt p-3 text-sm">{view.message || "No message written yet."}</p>
-          <p className="mt-3 text-xs text-muted">Results appear once sending and tracking are connected.</p>
+          <p className="mt-3 text-xs text-muted">Sales results come from Record Sale. Message results appear once sending is connected.</p>
         </Modal>
       )}
     </div>

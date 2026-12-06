@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useStore } from "@/components/StoreProvider";
-import { getMyMerchant, lookupCustomer, saveSale, type DbCustomer } from "@/lib/supabase/sales";
+import { getMyMerchant, lookupCustomer, previewPromotion, saveSale, type DbCustomer, type DbPromo } from "@/lib/supabase/sales";
 import { useMerchantData } from "@/lib/supabase/merchant-data";
 import type { DbOffer } from "@/lib/supabase/offers";
 import { fetchProducts, type DbProduct } from "@/lib/supabase/products";
@@ -105,16 +105,45 @@ function RecordSaleInner() {
     customer?.registered ?? false
   );
   const ratePct = merchant ? merchant.backpay_rate_bps / 100 : BACKPAY_RULES.ratePct;
-  const earnedCents =
+
+  // Ask the database which promotion applies to this exact sale
+  const [promoResult, setPromoResult] = useState<{ key: string; promo: DbPromo | null } | null>(null);
+  const [salesDone, setSalesDone] = useState(0);
+  const promoKey =
+    merchant && normPhone && items.length > 0
+      ? JSON.stringify([salesDone, merchant.id, normPhone, discountCents, items.map((i) => [i.name, i.category, i.qty, i.unitCents, i.offerId])])
+      : "";
+  useEffect(() => {
+    if (!promoKey || !merchant || !normPhone) return;
+    let cancelled = false;
+    previewPromotion(merchant.id, normPhone, items, discountCents)
+      .then((promo) => !cancelled && setPromoResult({ key: promoKey, promo }))
+      .catch((e: Error) => !cancelled && setError(`Could not check promotions: ${e.message}`));
+    return () => {
+      cancelled = true;
+    };
+    // promoKey changes whenever any of the other inputs change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promoKey]);
+  const promoReady = !promoKey || promoResult?.key === promoKey;
+  const promo = promoKey && promoResult?.key === promoKey ? promoResult.promo : null;
+  const totalDiscountCents = baseCalc.discountCents + (promo?.discount_cents ?? 0);
+  const totalCents = baseCalc.subtotalCents - totalDiscountCents;
+
+  const standardEarnedCents =
     baseCalc.qualifyingCents >= BACKPAY_RULES.minPurchaseCents
       ? Math.min(
           Math.floor((baseCalc.qualifyingCents * (merchant?.backpay_rate_bps ?? 0)) / 10000),
           BACKPAY_RULES.maxRewardCents
         )
       : 0;
+  const earnedCents = promo ? promo.earned_cents : standardEarnedCents;
   const redeemedCents = items.reduce((n, i) => n + (i.costCents ?? 0), 0);
   const calc = {
     ...baseCalc,
+    discountCents: totalDiscountCents,
+    totalCents,
+    goldDrop: totalCents >= BACKPAY_RULES.goldDropMinCents ? baseCalc.goldDrop : ("none" as const),
     earnedCents,
     redeemedCents,
     capped: earnedCents === BACKPAY_RULES.maxRewardCents,
@@ -260,6 +289,7 @@ function RecordSaleInner() {
       expiresAt: c.expiresAt,
       redemptionRefs: c.redemptionRefs,
       goldDropEntry: c.goldDrop,
+      promotionName: promo?.name,
       isPreview: true,
     });
   }
@@ -286,6 +316,7 @@ function RecordSaleInner() {
       setDone({
         ...preview,
         isPreview: false,
+        promotionName: sale.promotion_name ?? undefined,
         merchant: sale.merchant_name,
         receiptNo: sale.receipt_number,
         ref: sale.reference,
@@ -303,6 +334,7 @@ function RecordSaleInner() {
 
       // The sale is saved. Refresh the list, then queue the WhatsApp receipt.
       history.reload();
+      setSalesDone((n) => n + 1);
       setMsg(null);
       if (!sale.duplicate) {
         void queueReceipt(
@@ -354,7 +386,7 @@ function RecordSaleInner() {
     setError("");
   }
 
-  const canSubmit = items.length > 0 && !!normPhone && consent;
+  const canSubmit = items.length > 0 && !!normPhone && consent && promoReady;
 
   return (
     <div>
@@ -623,9 +655,20 @@ function RecordSaleInner() {
             </div>
           </div>
 
+          {promo && (
+            <p role="status" className="rounded-xl bg-surface px-3 py-2 text-sm font-semibold text-brand-green">
+              Promotion applied: {promo.name}
+              <span className="block text-xs font-normal text-muted">
+                {promo.discount_cents > 0
+                  ? `${usd(promo.discount_cents)} off, included in the discount`
+                  : `${usd(promo.earned_cents - standardEarnedCents)} extra BackPay`}
+              </span>
+            </p>
+          )}
+
           <div className="space-y-1.5 rounded-xl bg-surface p-3 text-sm">
             <div className="flex justify-between">
-              <span className="text-muted">BackPay earned ({ratePct}%)</span>
+              <span className="text-muted">BackPay earned ({promo?.type === "BackPay Boost" ? "boosted" : `${ratePct}%`})</span>
               <span className="font-semibold text-brand-green">
                 +{usd(calc.earnedCents)}
               </span>

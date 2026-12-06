@@ -6,11 +6,14 @@ export async function fetchPromotions(): Promise<Promotion[]> {
   const merchant = await getMyMerchant();
   const { data, error } = await createClient()
     .from("promotions")
-    .select("*")
+    .select("*, promotion_uses(customer_id, cost_cents, sale_total_cents)")
     .eq("merchant_id", merchant.id)
     .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
-  return data.map((r) => ({
+  return data.map((r) => {
+    const uses: { customer_id: string; cost_cents: number; sale_total_cents: number }[] =
+      r.promotion_uses ?? [];
+    return {
     id: r.id,
     name: r.name,
     description: r.description,
@@ -25,15 +28,16 @@ export async function fetchPromotions(): Promise<Promotion[]> {
     message: r.message,
     draft: r.draft,
     paused: r.paused,
-    // Results stay at zero until campaigns are sent and tracked
-    spentCents: 0,
+    spentCents: uses.reduce((n, u) => n + u.cost_cents, 0),
+    // Message results stay at zero until sending is connected
     reached: 0,
     delivered: 0,
     engaged: 0,
-    redemptions: 0,
-    repeatPurchases: 0,
-    salesCents: 0,
-  }));
+    redemptions: uses.length,
+    repeatPurchases: uses.length - new Set(uses.map((u) => u.customer_id)).size,
+    salesCents: uses.reduce((n, u) => n + u.sale_total_cents, 0),
+    };
+  });
 }
 
 // Pass id = null to create a new campaign.

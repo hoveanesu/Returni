@@ -85,6 +85,7 @@ export type Product = {
   };
   
   export type ReceiptData = {
+    promotionName?: string;
     merchant: string;
     branch: string;
     receiptNo: string;

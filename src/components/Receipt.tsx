@@ -76,6 +76,11 @@ export function Receipt({ data }: { data: ReceiptData }) {
             <span>-{usd(data.discountCents)}</span>
           </div>
         )}
+        {data.promotionName && (
+          <p className="text-xs font-semibold text-brand-green">
+            Promotion applied: {data.promotionName}
+          </p>
+        )}
         <div className={`${row} text-base font-bold`}>
           <span>Total</span>
           <span>{usd(data.totalCents)}</span>
