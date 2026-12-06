@@ -63,4 +63,5 @@ export function parseWebhook(body: unknown): ParsedWebhook {
 }
 
 export const isOptOut = (text: string) =>
-  /^\s*(stop|unsubscribe|opt[\s-]?out)\s*[.!]*\s*$/i.test(text);
+  /^\s*(stop|unsubscribe|opt[\s-]?out)\s*[.!]*\s*$/i.test(text);export const isOptIn = (text: string) =>
+  /^\s*(start|subscribe|unstop)\s*[.!]*\s*$/i.test(text);
