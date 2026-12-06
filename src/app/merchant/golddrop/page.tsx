@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useStore } from "@/components/StoreProvider";
+import { useEffect, useState } from "react";
 import { fmtDateTime, usd } from "@/lib/format";
 import {
-  buildEntries,
   countdown,
   goldSummary,
   type EntryStatus,
+  type GoldEntry,
 } from "@/lib/golddrop";
 import { BACKPAY_RULES } from "@/lib/mock";
+import { fetchGoldEntries } from "@/lib/supabase/golddrop";
 import { cardCls, inputCls } from "@/lib/ui";
 
 type Filter = "All" | EntryStatus;
@@ -38,8 +38,7 @@ function Badge({ status }: { status: EntryStatus }) {
   );
 }
 
-function GoldDropInner() {
-  const { store } = useStore();
+function GoldDropInner({ entries }: { entries: GoldEntry[] }) {
   const [now, setNow] = useState(() => new Date());
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
@@ -49,7 +48,6 @@ function GoldDropInner() {
     return () => clearInterval(t);
   }, []);
 
-  const entries = useMemo(() => buildEntries(store), [store]);
   const s = goldSummary(entries, now);
   const c = countdown(s.drawAt, now);
 
@@ -107,9 +105,9 @@ function GoldDropInner() {
       </div>
 
       <p className="mb-5 rounded-xl bg-surface-alt px-4 py-3 text-sm text-brand-blue">
-        Entries are created from the sales recorded in this portal. Sample sales
-        are included until you reset demo data. The draw schedule is a demo
-        setting.
+        Entries are created from the sales recorded in this portal. The draw
+        closes every Sunday at 18:00 Harare time. Draws and winner selection are
+        not set up yet.
       </p>
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -162,8 +160,7 @@ function GoldDropInner() {
             <div>
               <p className="font-medium">Previous winners</p>
               <p className="text-muted">
-                No draws have been run yet. Winners appear here only after an
-                audited draw. Nothing is announced in this demo.
+                No draws have been run yet.
               </p>
             </div>
             <div>
@@ -221,7 +218,7 @@ function GoldDropInner() {
               </thead>
               <tbody>
                 {rows.slice(0, 25).map((e) => (
-                  <tr key={e.entryNo} className="border-t border-sage/40">
+                  <tr key={`${e.entryNo}-${e.createdAt}`} className="border-t border-sage/40">
                     <td className="py-2.5 font-medium">{e.entryNo}</td>
                     <td className="py-2.5">{e.customer}</td>
                     <td className="py-2.5 text-right">{usd(e.amountCents)}</td>
@@ -246,14 +243,24 @@ function GoldDropInner() {
 }
 
 export default function GoldDropPage() {
-  const { loaded } = useStore();
-  if (!loaded) {
+  const [entries, setEntries] = useState<GoldEntry[] | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetchGoldEntries()
+      .then(setEntries)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  if (!entries) {
     return (
       <div>
         <h1 className="text-2xl font-bold">Gold Drop</h1>
-        <p className="mt-2 text-sm text-muted">Loading…</p>
+        <p role={error ? "alert" : undefined} className="mt-2 text-sm text-muted">
+          {error || "Loading…"}
+        </p>
       </div>
     );
   }
-  return <GoldDropInner />;
+  return <GoldDropInner entries={entries} />;
 }

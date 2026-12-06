@@ -1,6 +1,6 @@
 import type { Store } from "./engine";
 
-// Demo schedule: weekly draw, Sunday 18:00 Harare time (UTC+2, no daylight saving)
+// Weekly draw, Sunday 18:00 Harare time (UTC+2, no daylight saving)
 const DRAW_UTC_HOUR = 16;
 
 export function nextDraw(from: Date): Date {
