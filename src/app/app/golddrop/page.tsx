@@ -73,7 +73,8 @@ export default async function CustomerGoldDrop() {
         <h2 className="text-base font-semibold">How it works</h2>
         <p className="text-sm text-muted">
           Every purchase of {usd(100)} or more at a RETURNi business gives you one entry in the
-          weekly draw. More purchases mean more chances. A reversed purchase loses its entry.
+          weekly draw. More purchases mean more chances. You can also earn up to 3 extra entries
+          a week by inviting friends from the Engagement tab. A reversed purchase loses its entry.
         </p>
       </section>
 
@@ -121,7 +122,9 @@ export default async function CustomerGoldDrop() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{e.merchantName}</p>
                 <p className="text-xs text-muted">
-                  {e.receiptNo} - {dateTime(e.at)} - {usd(Number(e.amountCents))}
+                  {e.receiptNo
+                    ? e.receiptNo + " - " + dateTime(e.at) + " - " + usd(Number(e.amountCents))
+                    : dateTime(e.at)}
                 </p>
               </div>
               <span

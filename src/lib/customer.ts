@@ -77,9 +77,9 @@ export type GoldDropData = {
   participants: number;
   totalEntries: number;
   entries: {
-    receiptNo: string;
+    receiptNo: string | null;
     merchantName: string;
-    amountCents: number;
+    amountCents: number | null;
     at: string;
     drawAt: string;
     status: "In next draw" | "Drawn" | "Void";
@@ -91,6 +91,28 @@ export type GoldDropData = {
     name: string;
     isMe: boolean;
     status: string | null;
+  }[];
+};
+
+export type Engagement = {
+  inviteCode: string;
+  invite: { used: number; perWeek: number; drawAt: string | null };
+  promotions: {
+    id: string;
+    merchantName: string;
+    name: string;
+    type: "BackPay Boost" | "Limited-time discount";
+    boostPct: number | null;
+    discountPct: number | null;
+    products: string;
+    endsOn: string;
+  }[];
+  notifications: {
+    kind: "earned" | "expiring" | "win" | "offer";
+    title: string;
+    detail: string;
+    amountCents: number | null;
+    at: string;
   }[];
 };
 
