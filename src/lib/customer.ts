@@ -71,6 +71,29 @@ export type Leaderboard = {
   participants: number;
 };
 
+export type GoldDropData = {
+  nextDrawAt: string | null;
+  thisDrawEntries: number;
+  participants: number;
+  totalEntries: number;
+  entries: {
+    receiptNo: string;
+    merchantName: string;
+    amountCents: number;
+    at: string;
+    drawAt: string;
+    status: "In next draw" | "Drawn" | "Void";
+  }[];
+  winners: {
+    drawAt: string;
+    prize: string;
+    prizeValueCents: number | null;
+    name: string;
+    isMe: boolean;
+    status: string | null;
+  }[];
+};
+
 export function firstName(name: string | null | undefined): string {
   return name ? name.trim().split(/\s+/)[0] : "";
 }
