@@ -1,7 +1,9 @@
-import { connection } from "next/server";
+﻿import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 // Every page in this group is admin only, checked on the server.
+export const instant = false;
+
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await connection();
   const supabase = await createClient();

@@ -1,9 +1,11 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import CustomerNav from "@/components/customer/CustomerNav";
 import { createClient } from "@/lib/supabase/server";
+
+export const instant = false;
 
 export default async function CustomerLayout({ children }: { children: React.ReactNode }) {
   await connection();
@@ -25,3 +27,4 @@ export default async function CustomerLayout({ children }: { children: React.Rea
     </div>
   );
 }
+
