@@ -48,6 +48,29 @@ export type BackPayData = {
   }[];
 };
 
+export type PriceOffer = {
+  offerId: string;
+  merchantId: string;
+  merchantName: string;
+  product: string;
+  category: string;
+  standardCents: number;
+  returniCents: number;
+  backpayCents: number;
+  balanceCents: number;
+  purchases: number;
+  eligibility: string;
+  endsAt: string | null;
+  left: number | null;
+  status: "ready" | "needs_backpay" | "needs_purchases";
+};
+
+export type Leaderboard = {
+  me: { rank: number | null; earnedCents: number; visible: boolean };
+  top: { rank: number; name: string; earnedCents: number; isMe: boolean }[];
+  participants: number;
+};
+
 export function firstName(name: string | null | undefined): string {
   return name ? name.trim().split(/\s+/)[0] : "";
 }

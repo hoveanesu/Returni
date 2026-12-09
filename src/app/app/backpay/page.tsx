@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, Wallet } from "lucide-react";
+import { ChevronRight, Crown, Wallet } from "lucide-react";
+import LeaderboardToggle from "@/components/customer/LeaderboardToggle";
 import { createClient } from "@/lib/supabase/server";
 import { usd } from "@/lib/format";
 import { card } from "@/lib/ui";
-import { longDate, shortDate, signedUsd, type BackPayData } from "@/lib/customer";
+import { longDate, shortDate, signedUsd, type BackPayData, type Leaderboard } from "@/lib/customer";
 
 const KIND_LABEL: Record<string, string> = {
   earn: "BackPay earned",
@@ -24,6 +25,10 @@ export default async function CustomerBackPay() {
   }
   const b = data as BackPayData | null;
   if (!b) redirect("/join");
+
+  // A leaderboard problem must not hide the rest of the BackPay page.
+  const lbRes = await supabase.rpc("customer_leaderboard");
+  const lb = lbRes.error ? null : (lbRes.data as Leaderboard | null);
 
   return (
     <div className="space-y-4">
@@ -68,6 +73,59 @@ export default async function CustomerBackPay() {
               </p>
             </div>
           ))
+        )}
+      </section>
+
+      <section className={`${card} space-y-3`}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold">Leaderboard</h2>
+          <Crown className="text-amber-500" size={20} aria-hidden="true" />
+        </div>
+        {!lb ? (
+          <p className="text-sm text-muted">The leaderboard is not available right now.</p>
+        ) : (
+          <>
+            <p className="text-xs text-muted">
+              Ranked by total BackPay earned across all businesses.
+            </p>
+            {lb.me.rank === null ? (
+              <p className="rounded-xl bg-surface-alt px-3 py-2 text-sm">
+                Earn BackPay on a purchase to join the leaderboard.
+              </p>
+            ) : (
+              <p className="rounded-xl bg-surface-alt px-3 py-2 text-sm">
+                You are <b>#{lb.me.rank}</b> of {lb.participants} with{" "}
+                <b className="text-brand-green">{usd(Number(lb.me.earnedCents))}</b> earned.
+              </p>
+            )}
+            {lb.top.length > 0 && (
+              <ol className="space-y-1.5">
+                {lb.top.map((r) => (
+                  <li
+                    key={r.rank + r.name + r.earnedCents}
+                    className={
+                      "flex items-center gap-3 rounded-xl px-3 py-2 " +
+                      (r.isMe ? "bg-green-50 ring-1 ring-brand-green/40" : "bg-surface-alt")
+                    }
+                  >
+                    <span
+                      className={
+                        "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold " +
+                        (r.rank === 1 ? "bg-amber-400 text-white" : "bg-white text-brand-navy")
+                      }
+                    >
+                      {r.rank}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.name}</span>
+                    <span className="shrink-0 text-sm font-semibold text-brand-green">
+                      {usd(Number(r.earnedCents))}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <LeaderboardToggle visible={lb.me.visible} />
+          </>
         )}
       </section>
 
