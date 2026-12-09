@@ -1,23 +1,40 @@
-﻿import Link from "next/link";
+import Link from "next/link";
+import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { card } from "@/lib/ui";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import JoinButton from "./JoinButton";
 
-type Peek = { tokenId: string; customerId: string; phone: string; name: string | null };
+type Peek = {
+  tokenId: string;
+  customerId: string;
+  phone: string;
+  name: string | null;
+  registered: boolean;
+};
 
 function mask(phone: string): string {
   const d = phone.replace(/[^0-9]/g, "");
-  return d.length >= 4 ? "â€¢â€¢â€¢ " + d.slice(-4) : "";
+  return d.length >= 4 ? "••• " + d.slice(-4) : "";
 }
-
-export const instant = false;
 
 export default async function JoinPage({
   searchParams,
 }: {
   searchParams: Promise<{ t?: string | string[] }>;
 }) {
+  await connection();
+
+  // Already signed in as a customer on this device? Go straight to the app.
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (auth.user) {
+    const { data: me } = await supabase.rpc("customer_overview");
+    if (me) redirect("/app");
+  }
+
   const sp = await searchParams;
   const raw = Array.isArray(sp.t) ? sp.t[0] : sp.t;
   const token = typeof raw === "string" && /^[0-9a-f]{64}$/.test(raw) ? raw : null;
@@ -36,17 +53,19 @@ export default async function JoinPage({
     }
   }
 
-  let title = "Join RETURNi";
+  let title = "Open your RETURNi account";
   let message =
-    "Your personal join link is in the WhatsApp receipt RETURNi sent you. Open that message and tap the link.";
+    "Tap the link in your latest RETURNi receipt on WhatsApp. Can't find it? Message RETURNi on WhatsApp and we will send you a new one.";
   if (token && lookupFailed) {
     title = "We could not check your link";
     message = "Please try again in a moment.";
   } else if (token && !peek) {
     title = "This link has expired";
     message =
-      "Join links work once and expire after 14 days. If you have already joined, open your account. Otherwise use the link in your latest RETURNi receipt.";
+      "Each link works once. Open your latest RETURNi receipt on WhatsApp and tap the link, or message RETURNi on WhatsApp and we will send you a new one.";
   }
+
+  const first = peek?.name ? peek.name.trim().split(/\s+/)[0] : "";
 
   return (
     <main className="mx-auto max-w-md px-4 py-8">
@@ -57,30 +76,28 @@ export default async function JoinPage({
       {peek && token ? (
         <>
           <div className="mt-6 rounded-2xl bg-brand-navy p-5 text-white">
-            <p className="text-sm text-sage">Welcome to RETURNi</p>
+            <p className="text-sm text-sage">
+              {peek.registered ? "Welcome back to RETURNi" : "Welcome to RETURNi"}
+            </p>
             <h1 className="mt-1 text-2xl font-bold">
-              {peek.name ? "Hi " + peek.name.split(" ")[0] + ", " : "Hi, "}claim your rewards
+              {first ? "Hi " + first + ", " : "Hi, "}
+              {peek.registered ? "open your account" : "claim your rewards"}
             </h1>
             <p className="mt-2 text-sm">
-              Join with the WhatsApp number ending {mask(peek.phone)}. The BackPay and Gold Drop
-              entries from your purchases are waiting for you.
+              Your account is your WhatsApp number ending {mask(peek.phone)}. Your BackPay and Gold
+              Drop entries are waiting.
             </p>
           </div>
           <div className={`${card} mt-4`}>
-            <JoinButton token={token} />
+            <JoinButton token={token} returning={peek.registered} />
           </div>
         </>
       ) : (
         <div className={`${card} mt-6 space-y-3`}>
           <h1 className="text-2xl font-bold">{title}</h1>
           <p className="text-sm text-muted">{message}</p>
-          <Link href="/app" className="text-sm font-medium text-brand-green underline">
-            Already joined? Open your account
-          </Link>
         </div>
       )}
     </main>
   );
 }
-
-

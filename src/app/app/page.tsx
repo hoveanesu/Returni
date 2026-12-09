@@ -4,6 +4,7 @@ import { ChevronRight, Gift, Trophy, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { usd } from "@/lib/format";
 import { card } from "@/lib/ui";
+import InstallButton from "@/components/customer/InstallButton";
 import {
   firstName,
   initials,
@@ -74,6 +75,8 @@ export default async function CustomerOverview() {
         </p>
         <Gift size={44} aria-hidden="true" />
       </section>
+
+      <InstallButton />
 
       <section className={`${card} space-y-3`}>
         <div className="flex items-center justify-between">

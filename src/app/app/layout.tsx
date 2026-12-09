@@ -1,11 +1,20 @@
-﻿import Link from "next/link";
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import CustomerNav from "@/components/customer/CustomerNav";
 import { createClient } from "@/lib/supabase/server";
 
-export const instant = false;
+export const metadata: Metadata = {
+  title: "RETURNi",
+  appleWebApp: { capable: true, title: "RETURNi", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-icon-180.png" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#2F7D32",
+};
 
 export default async function CustomerLayout({ children }: { children: React.ReactNode }) {
   await connection();
@@ -27,4 +36,3 @@ export default async function CustomerLayout({ children }: { children: React.Rea
     </div>
   );
 }
-

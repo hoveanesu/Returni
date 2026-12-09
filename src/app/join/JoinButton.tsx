@@ -5,12 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { btnPrimary } from "@/lib/ui";
 
-export default function JoinButton({ token }: { token: string }) {
+export default function JoinButton({
+  token,
+  returning,
+}: {
+  token: string;
+  returning: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function join() {
+  async function go() {
     setBusy(true);
     setError(null);
     try {
@@ -25,7 +31,7 @@ export default function JoinButton({ token }: { token: string }) {
         router.refresh();
         return;
       }
-      setError(j.error ?? "Could not join. Please try again.");
+      setError(j.error ?? "Could not open your account. Please try again.");
     } catch {
       setError("Could not reach RETURNi. Check your connection and try again.");
     }
@@ -39,20 +45,22 @@ export default function JoinButton({ token }: { token: string }) {
           {error}
         </p>
       )}
-      <button className={btnPrimary + " w-full"} disabled={busy} onClick={join}>
-        {busy ? "Joining..." : "Join RETURNi"}
+      <button className={btnPrimary + " w-full"} disabled={busy} onClick={go}>
+        {busy ? "Please wait..." : returning ? "Open my account" : "Join RETURNi"}
       </button>
-      <p className="text-center text-xs text-muted">
-        By tapping Join RETURNi you agree to our{" "}
-        <Link href="/terms" className="underline">
-          terms
-        </Link>{" "}
-        and{" "}
-        <Link href="/privacy" className="underline">
-          privacy policy
-        </Link>
-        , and to receive receipts and rewards on WhatsApp. You can reply STOP at any time.
-      </p>
+      {!returning && (
+        <p className="text-center text-xs text-muted">
+          By tapping Join RETURNi you agree to our{" "}
+          <Link href="/terms" className="underline">
+            terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline">
+            privacy policy
+          </Link>
+          , and to receive receipts and rewards on WhatsApp. You can reply STOP at any time.
+        </p>
+      )}
     </div>
   );
 }
