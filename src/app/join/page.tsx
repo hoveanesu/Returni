@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { card } from "@/lib/ui";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -8,8 +8,10 @@ type Peek = { tokenId: string; customerId: string; phone: string; name: string |
 
 function mask(phone: string): string {
   const d = phone.replace(/[^0-9]/g, "");
-  return d.length >= 4 ? "••• " + d.slice(-4) : "";
+  return d.length >= 4 ? "â€¢â€¢â€¢ " + d.slice(-4) : "";
 }
+
+export const instant = false;
 
 export default async function JoinPage({
   searchParams,
@@ -80,3 +82,5 @@ export default async function JoinPage({
     </main>
   );
 }
+
+
