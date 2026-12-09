@@ -1,10 +1,10 @@
+import { createClient } from "@/lib/supabase/client";
 import type { Transaction } from "@/lib/types";
 export type QueueResult =
   | { ok: true; messageId: string; status: string; created: boolean }
   | { ok: false; error: string };
 // Called AFTER the sale is saved. A failure here never undoes the sale.
-// Only the sale key is sent: the server reads the saved sale from the
-// database, so amounts and consent cannot be changed from the browser.
+// The database builds the receipt from the saved sale and checks consent.
 export async function queueReceipt(
   tx: Transaction,
   // Kept so existing callers still compile. Consent is read from the database.
@@ -12,23 +12,15 @@ export async function queueReceipt(
   _consent?: boolean
 ): Promise<QueueResult> {
   try {
-    const res = await fetch("/api/messaging/receipt", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "queue_receipt", saleKey: tx.key }),
+    const { data, error } = await createClient().rpc("queue_receipt_message", {
+      p_idempotency_key: tx.key,
     });
-    const j = (await res.json()) as {
-      ok?: boolean;
-      error?: string;
-      messageId?: string;
-      status?: string;
-      created?: boolean;
-    };
-    if (res.ok && j.ok && j.messageId) {
-      return { ok: true, messageId: j.messageId, status: j.status ?? "queued", created: !!j.created };
+    if (error || !data) {
+      return { ok: false, error: error?.message ?? "Could not queue the receipt." };
     }
-    return { ok: false, error: j.error ?? "The messaging service refused the request." };
+    const r = data as { id: string; status: string; created: boolean };
+    return { ok: true, messageId: r.id, status: r.status, created: !!r.created };
   } catch {
-    return { ok: false, error: "Could not reach the messaging service." };
+    return { ok: false, error: "Could not reach the server." };
   }
 }
