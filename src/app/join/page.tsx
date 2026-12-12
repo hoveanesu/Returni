@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
@@ -123,3 +123,4 @@ export default async function JoinPage({
     </main>
   );
 }
+

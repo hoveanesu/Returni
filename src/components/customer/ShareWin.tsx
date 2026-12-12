@@ -1,8 +1,8 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Camera, MessageCircle, Music2 } from "lucide-react";
+import { Camera, Check, Copy, MessageCircle, Music2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 // Draws a 9:16 "story" picture so a win can be posted on Instagram or TikTok.
@@ -68,8 +68,9 @@ export default function ShareWin({
   const router = useRouter();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openApp, setOpenApp] = useState<"Instagram" | "TikTok" | null>(null);
 
-  const link = (typeof window === "undefined" ? "" : window.location.origin) + "/customers";
+  const link = (typeof window === "undefined" ? "" : window.location.origin) + "/join";
   const text = message + " " + link + (inviteCode ? " (my code: " + inviteCode + ")" : "");
 
   function counted(rewardEntry: boolean) {
@@ -116,14 +117,26 @@ export default function ShareWin({
       }
       const copied = await copyText();
       counted(true);
+      setOpenApp(channel);
       setNote(
         "Picture saved" +
           (copied ? " and caption copied" : "") +
-          ". Open " + channel + ", start a new post or story, add the picture and paste the caption.",
+          ". Tap the button below to open " + channel + ", then add the picture and paste the caption.",
       );
     } finally {
       setBusy(false);
     }
+  }
+
+  // Opens the phone app if it is installed; otherwise the website after a moment.
+  function launch(app: "Instagram" | "TikTok") {
+    const scheme = app === "Instagram" ? "instagram://app" : "tiktok://";
+    const web = app === "Instagram" ? "https://www.instagram.com/" : "https://www.tiktok.com/";
+    const t = setTimeout(() => {
+      if (!document.hidden) window.open(web, "_blank", "noopener,noreferrer");
+    }, 1500);
+    document.addEventListener("visibilitychange", () => clearTimeout(t), { once: true });
+    window.location.href = scheme;
   }
 
   const btn =
@@ -159,6 +172,11 @@ export default function ShareWin({
           <Copy size={16} aria-hidden="true" /> Copy link
         </button>
       </div>
+      {openApp && (
+        <button type="button" onClick={() => launch(openApp)} className={btn + " w-full bg-white text-brand-navy"}>
+          Open {openApp}
+        </button>
+      )}
       {note && (
         <p role="status" className="flex items-start gap-1.5 text-xs text-brand-navy">
           <Check size={14} className="mt-0.5 shrink-0 text-brand-green" aria-hidden="true" /> {note}
@@ -167,4 +185,3 @@ export default function ShareWin({
     </div>
   );
 }
-

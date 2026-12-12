@@ -14,7 +14,7 @@ const items = [
  { href: "/merchant/prices", label: "RETURNi Prices", ready: true },
   { href: "/merchant/golddrop", label: "Gold Drop", ready: true },
 { href: "/merchant/profile", label: "My Business", ready: true },
-{ href: "/merchant/settings", label: "Settings", ready: true },
+{ href: "/merchant/vouchers", label: "Vouchers", ready: true },{ href: "/merchant/settings", label: "Settings", ready: true },
   { href: "/merchant/messages", label: "Messages" },
 ];
 
@@ -54,4 +54,5 @@ export function MerchantNav() {
     </nav>
   );
 }
+
 

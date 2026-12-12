@@ -16,8 +16,12 @@ export type MyWin = {
   code: string;
   deadline: string | null;
   expired: boolean;
-  method: "ecocash" | "collect" | null;
+  method: string | null;
   wonAt: string;
+  voucherExpiresAt: string | null;
+  voucherExpired: boolean;
+  redeemedAt: string | null;
+  redeemedMerchant: string | null;
 };
 
 function daysLeft(iso: string | null): number | null {
@@ -27,8 +31,6 @@ function daysLeft(iso: string | null): number | null {
 
 export default function ClaimPrize({ win, inviteCode }: { win: MyWin; inviteCode: string | null }) {
   const router = useRouter();
-  const [method, setMethod] = useState<"ecocash" | "collect">("ecocash");
-  const [contact, setContact] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const open = (win.status === "selected" || win.status === "notified") && !win.expired;
@@ -39,8 +41,6 @@ export default function ClaimPrize({ win, inviteCode }: { win: MyWin; inviteCode
     setError("");
     const { error: e } = await createClient().rpc("customer_claim_prize", {
       p_winner: win.id,
-      p_method: method,
-      p_contact: method === "ecocash" ? contact : null,
     });
     setBusy(false);
     if (e) return setError(e.message);
@@ -62,55 +62,19 @@ export default function ClaimPrize({ win, inviteCode }: { win: MyWin; inviteCode
 
       {open && (
         <div className="space-y-3 rounded-xl bg-white p-4">
-          <p className="text-sm font-semibold">Claim your prize in 2 steps</p>
+          <p className="text-sm font-semibold">Claim your Gold Drop voucher</p>
           <p className="text-xs text-muted">
-            1. Choose how you want to receive it. 2. Tap Claim. Your claim code is{" "}
-            <b className="tracking-wider">{win.code}</b>.
+            Tap Claim to activate your voucher. You can spend it at any participating RETURNi store, so your win stays
+            inside RETURNi.
             {left !== null && " Claim within " + left + (left === 1 ? " day." : " days.")}
           </p>
-          <div className="grid grid-cols-2 gap-2 text-sm" role="radiogroup" aria-label="How to receive your prize">
-            {(
-              [
-                ["ecocash", "Send to my EcoCash"],
-                ["collect", "I will collect it"],
-              ] as const
-            ).map(([v, l]) => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={method === v}
-                onClick={() => setMethod(v)}
-                className={
-                  "rounded-xl border px-3 py-2 font-medium " +
-                  (method === v ? "border-brand-green bg-green-50 text-brand-green" : "border-sage bg-white")
-                }
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-          {method === "ecocash" ? (
-            <input
-              inputMode="tel"
-              value={contact}
-              onChange={(e) => setContact(e.target.value)}
-              placeholder="EcoCash number, e.g. 0771234567"
-              aria-label="EcoCash number"
-              className="w-full rounded-xl border border-sage px-3 py-2 text-sm"
-            />
-          ) : (
-            <p className="text-xs text-muted">
-              Our team will WhatsApp you where to collect. Bring your claim code and your phone.
-            </p>
-          )}
           <button
             type="button"
-            disabled={busy || (method === "ecocash" && contact.replace(/\D/g, "").length < 9)}
+            disabled={busy}
             onClick={claim}
             className="w-full rounded-xl bg-brand-green px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
           >
-            {busy ? "Claiming..." : "Claim my prize"}
+            {busy ? "Claiming..." : "Claim my voucher"}
           </button>
           {error && (
             <p role="alert" className="text-xs text-red-700">
@@ -128,16 +92,23 @@ export default function ClaimPrize({ win, inviteCode }: { win: MyWin; inviteCode
       )}
 
       {win.status === "claimed" && (
-        <p className="rounded-xl bg-white p-3 text-sm">
-          Claim received. Code <b className="tracking-wider">{win.code}</b>.{" "}
-          {win.method === "ecocash"
-            ? "We will send your prize to your EcoCash number and tell you here when it is paid."
-            : "We will WhatsApp you where to collect it."}
-        </p>
+        <div className="space-y-1 rounded-xl bg-white p-4 text-center">
+          <p className="text-xs text-muted">Your voucher code</p>
+          <p className="text-3xl font-bold tracking-widest text-brand-navy">{win.code}</p>
+          {win.voucherExpired ? (
+            <p className="text-xs text-red-700">This voucher has expired. Please contact RETURNi support.</p>
+          ) : (
+            <p className="text-xs text-muted">
+              Show this code at any participating RETURNi store to use your prize.
+              {win.voucherExpiresAt && " Valid until " + longDate(win.voucherExpiresAt) + "."}
+            </p>
+          )}
+        </div>
       )}
       {win.status === "paid" && (
         <p className="rounded-xl bg-white p-3 text-sm font-semibold text-brand-green">
-          Prize paid. Enjoy! Code {win.code}.
+          Voucher redeemed{win.redeemedMerchant ? " at " + win.redeemedMerchant : ""}
+          {win.redeemedAt ? " on " + longDate(win.redeemedAt) : ""}. Enjoy! Code {win.code}.
         </p>
       )}
 
