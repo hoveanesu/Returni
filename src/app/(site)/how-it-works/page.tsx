@@ -1,4 +1,4 @@
-import { ButtonLink, Card, CtaBand, PageHero, Section, Tag } from "@/components/site/Blocks";
+﻿import { ButtonLink, Card, CtaBand, PageHero, Section, Tag } from "@/components/site/Blocks";
 import { pageMeta } from "@/lib/site";
 
 export const metadata = pageMeta({
@@ -116,7 +116,7 @@ export default function HowItWorksPage() {
       </Section>
 
       <CtaBand title="Want RETURNi in your business?">
-        <ButtonLink href="/contact?topic=merchant" variant="light">
+        <ButtonLink href="/merchant/login" variant="light">
           Join as a Merchant
         </ButtonLink>
       </CtaBand>

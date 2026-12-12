@@ -1,4 +1,4 @@
-import {
+﻿import {
     ButtonLink,
     Card,
     CtaBand,
@@ -24,7 +24,7 @@ import {
           title="Turn every transaction into a reason to return."
           text="RETURNi helps businesses of every kind keep the customers they already have, and give them reasons to come back."
         >
-          <ButtonLink href="/contact?topic=merchant">Join as a Merchant</ButtonLink>
+          <ButtonLink href="/merchant/login">Join as a Merchant</ButtonLink>
         </PageHero>
   
         <Section
@@ -114,7 +114,7 @@ import {
           title="Interested in becoming a participating merchant?"
           text="Send us an enquiry. We will get back to you."
         >
-          <ButtonLink href="/contact?topic=merchant" variant="light">
+          <ButtonLink href="/merchant/login" variant="light">
             Merchant enquiry
           </ButtonLink>
         </CtaBand>

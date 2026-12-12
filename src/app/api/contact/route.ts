@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 
 type Body = Record<string, unknown>;
@@ -6,6 +7,8 @@ const text = (v: unknown, max: number) =>
   typeof v === "string" ? v.trim().slice(0, max) : "";
 
 export async function POST(request: Request) {
+  const limited = rateLimit(request, "contact", 8, 600000);
+  if (limited) return limited;
   let body: Body;
   try {
     body = (await request.json()) as Body;

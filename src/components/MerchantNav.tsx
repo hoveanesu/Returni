@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -10,8 +10,10 @@ const items = [
   { href: "/merchant/backpay", label: "BackPay", ready: true },
 { href: "/merchant/customers", label: "Customers", ready: true },
 { href: "/merchant/promotions", label: "Promotions", ready: true },
+{ href: "/merchant/announcements", label: "Announcements", ready: true },
  { href: "/merchant/prices", label: "RETURNi Prices", ready: true },
   { href: "/merchant/golddrop", label: "Gold Drop", ready: true },
+{ href: "/merchant/profile", label: "My Business", ready: true },
 { href: "/merchant/settings", label: "Settings", ready: true },
   { href: "/merchant/messages", label: "Messages" },
 ];
@@ -52,3 +54,4 @@ export function MerchantNav() {
     </nav>
   );
 }
+

@@ -16,11 +16,16 @@ export default function InviteCard({
   const router = useRouter();
   const [error, setError] = useState("");
 
-  const link =
-    (typeof window === "undefined" ? "" : window.location.origin) + "/join?ref=" + code;
+  // Customers join through the link in their first WhatsApp receipt, so the invite
+  // points friends to the public page that explains how to start.
+  const link = (typeof window === "undefined" ? "" : window.location.origin) + "/customers";
   const text =
-    "I earn BackPay on every purchase with RETURNi and enter a weekly Gold Drop draw. Join free: " +
-    link;
+    "I earn BackPay on every purchase with RETURNi and enter a weekly Gold Drop draw. " +
+    "Ask for RETURNi at the till next time you shop. Learn more: " +
+    link +
+    " (my code: " +
+    code +
+    ")";
   const href = "https://wa.me/?text=" + encodeURIComponent(text);
   const full = used >= perWeek;
 

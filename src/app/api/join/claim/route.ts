@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -11,17 +12,9 @@ function customerEmail(customerId: string): string {
   return "c-" + customerId + "@" + domain;
 }
 
-type Peek = {
-  tokenId: string;
-  customerId: string;
-  phone: string;
-  name: string | null;
-  registered: boolean;
-  profileId: string | null;
-};
-
-// One link, one tap: a new customer gets an account, a returning customer is signed in.
 export async function POST(req: Request) {
+  const limited = rateLimit(req, "join", 40, 60000);
+  if (limited) return limited;
   let token = "";
   try {
     const b = (await req.json()) as { token?: unknown };
@@ -39,38 +32,31 @@ export async function POST(req: Request) {
     console.error("join: peek failed:", peek.error.message);
     return fail("We could not check your link. Please try again.", 500);
   }
-  const t = peek.data as Peek | null;
+  const t = peek.data as {
+    tokenId: string;
+    customerId: string;
+    phone: string;
+    name: string | null;
+  } | null;
   if (!t) return fail("This link has expired or was already used.", 410);
 
-  // 2. Find or create the customer's account
-  let email = "";
+  // 2. The customer's account
+  const email = customerEmail(t.customerId);
   let userId: string | null = null;
   let createdNow = false;
-
-  if (t.registered && t.profileId) {
-    const existing = await admin.auth.admin.getUserById(t.profileId);
-    if (existing.error || !existing.data.user?.email) {
-      console.error("join: account lookup failed:", existing.error?.message);
-      return fail("We could not find your account. Please contact RETURNi.", 500);
+  const created = await admin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    user_metadata: { account_type: "customer", full_name: t.name ?? "", phone: t.phone },
+  });
+  if (created.error) {
+    if (!/already|exists|registered/i.test(created.error.message)) {
+      console.error("join: createUser failed:", created.error.message);
+      return fail("We could not create your account. Please try again.", 500);
     }
-    email = existing.data.user.email;
-    userId = t.profileId;
   } else {
-    email = customerEmail(t.customerId);
-    const created = await admin.auth.admin.createUser({
-      email,
-      email_confirm: true,
-      user_metadata: { account_type: "customer", full_name: t.name ?? "", phone: t.phone },
-    });
-    if (created.error) {
-      if (!/already|exists|registered/i.test(created.error.message)) {
-        console.error("join: createUser failed:", created.error.message);
-        return fail("We could not create your account. Please try again.", 500);
-      }
-    } else {
-      userId = created.data.user.id;
-      createdNow = true;
-    }
+    userId = created.data.user.id;
+    createdNow = true;
   }
 
   // 3. A one-time sign-in for that account
@@ -81,7 +67,7 @@ export async function POST(req: Request) {
   }
   userId = userId ?? link.data.user.id;
 
-  // 4. Use the link up and attach the account (all or nothing)
+  // 4. Attach the account to the customer, using the link up (all or nothing)
   const done = await admin.rpc("complete_join", {
     p_token_id: t.tokenId,
     p_profile_id: userId,

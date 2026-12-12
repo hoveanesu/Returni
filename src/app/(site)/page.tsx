@@ -1,4 +1,4 @@
-import {
+﻿import {
     ButtonLink,
     Card,
     CtaBand,
@@ -70,7 +70,7 @@ import {
                 reasons for customers to come back.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <ButtonLink href="/contact?topic=merchant">Join as a Merchant</ButtonLink>
+                <ButtonLink href="/merchant/login">Join as a Merchant</ButtonLink>
                 <ButtonLink href="/how-it-works" variant="ghost">
                   Discover RETURNi
                 </ButtonLink>
@@ -214,7 +214,7 @@ import {
           title="Ready to give your customers a reason to return?"
           text="Tell us about your business and we will get in touch."
         >
-          <ButtonLink href="/contact?topic=merchant" variant="light">
+          <ButtonLink href="/merchant/login" variant="light">
             Join as a Merchant
           </ButtonLink>
           <ButtonLink href="/contact" variant="light">

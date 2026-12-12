@@ -39,7 +39,7 @@ export function SiteHeader() {
 
         <div className="flex items-center gap-2">
           <Link
-            href="/merchant/register"
+            href="/merchant/login"
             className="hidden rounded-xl bg-brand-green px-4 py-2 text-sm font-semibold text-white hover:opacity-90 sm:inline-block"
           >
             Join RETURNi
@@ -77,7 +77,7 @@ export function SiteHeader() {
             ))}
           </ul>
           <Link
-            href="/merchant/register"
+            href="/merchant/login"
             onClick={() => setOpen(false)}
             className="mt-3 block rounded-xl bg-brand-green px-4 py-3 text-center text-sm font-semibold text-white"
           >
@@ -88,3 +88,4 @@ export function SiteHeader() {
     </header>
   );
 }
+

@@ -31,22 +31,13 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  // Refresh the Supabase session and validate the user.
-const start = Date.now();
-
-const { data, error } = await supabase.auth.getUser();
-
-console.log("PROXY AUTH DIAGNOSTIC:", {
-  durationMs: Date.now() - start,
-  hasUser: !!data.user,
-  error: error?.message ?? null,
-});
+  // Refresh the Supabase session (only runs on pages that need a signed-in user).
+  await supabase.auth.getUser();
 
   return response;
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
+  // The public website and install pages do not need a session check on every view.
+  matcher: ["/merchant/:path*", "/app/:path*", "/admin/:path*", "/api/messaging/:path*"],
 };

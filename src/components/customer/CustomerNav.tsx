@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { House, Megaphone, Tag, Trophy, Wallet } from "lucide-react";
+import NotificationCenter from "./NotificationCenter";
 
 const TABS = [
   { href: "/app", label: "Overview", Icon: House },
@@ -24,6 +25,8 @@ function isActive(href: string, path: string): boolean {
 export default function CustomerNav() {
   const path = usePathname();
   return (
+    <>
+    <NotificationCenter />
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-sage/60 bg-white pb-[env(safe-area-inset-bottom)]"
@@ -49,5 +52,6 @@ export default function CustomerNav() {
         })}
       </ul>
     </nav>
+    </>
   );
 }

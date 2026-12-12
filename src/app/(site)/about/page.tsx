@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { ButtonLink, Card, CtaBand, PageHero, Section } from "@/components/site/Blocks";
 import { pageMeta } from "@/lib/site";
 
@@ -110,7 +110,7 @@ export default function AboutPage() {
       </Section>
 
       <CtaBand title="Talk to us about RETURNi">
-        <ButtonLink href="/contact?topic=merchant" variant="light">
+        <ButtonLink href="/merchant/login" variant="light">
           Join as a Merchant
         </ButtonLink>
         <ButtonLink href="/contact" variant="light">

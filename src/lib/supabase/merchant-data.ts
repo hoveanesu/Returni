@@ -47,12 +47,49 @@ export const toStore = (d: MerchantData): Store => ({
   ledger: [],
 });
 
+// Shared in-memory cache for this browser tab. Screens show the last result
+// straight away, then always re-fetch in the background, so numbers stay
+// correct but switching tabs no longer waits on the full history each time.
+// It is cleared on sign-in/sign-out so one merchant never sees another's data.
+let cached: MerchantData | null = null;
+let inFlight: Promise<MerchantData> | null = null;
+let watching = false;
+
+function watchAuth() {
+  if (watching || typeof window === "undefined") return;
+  watching = true;
+  createClient().auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+      cached = null;
+      inFlight = null;
+    }
+  });
+}
+
+function loadShared(): Promise<MerchantData> {
+  if (!inFlight) {
+    const p = fetchMerchantData()
+      .then((d) => {
+        if (inFlight === p) cached = d;
+        return d;
+      })
+      .finally(() => {
+        if (inFlight === p) inFlight = null;
+      });
+    inFlight = p;
+  }
+  return inFlight;
+}
+
 export function useMerchantData() {
-  const [data, setData] = useState<MerchantData | null>(null);
+  const [data, setData] = useState<MerchantData | null>(cached);
   const [error, setError] = useState("");
 
   const reload = useCallback(() => {
-    fetchMerchantData()
+    // A reload after a change (new sale, redemption) must not reuse a request
+    // that started before the change.
+    inFlight = null;
+    loadShared()
       .then((d) => {
         setData(d);
         setError("");
@@ -61,8 +98,14 @@ export function useMerchantData() {
   }, []);
 
   useEffect(() => {
-    reload();
-  }, [reload]);
+    watchAuth();
+    loadShared()
+      .then((d) => {
+        setData(d);
+        setError("");
+      })
+      .catch((e: Error) => setError(e.message));
+  }, []);
 
   return { data, error, reload };
 }

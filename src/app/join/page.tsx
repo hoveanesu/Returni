@@ -5,7 +5,7 @@ import { Logo } from "@/components/Logo";
 import { card } from "@/lib/ui";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import JoinButton from "./JoinButton";
+import JoinOptions from "./JoinOptions";
 
 type Peek = {
   tokenId: string;
@@ -13,6 +13,7 @@ type Peek = {
   phone: string;
   name: string | null;
   registered: boolean;
+  profileId: string | null;
 };
 
 function mask(phone: string): string {
@@ -53,16 +54,27 @@ export default async function JoinPage({
     }
   }
 
-  let title = "Open your RETURNi account";
+  // Does the existing account already have a password?
+  let hasPassword = false;
+  if (peek?.registered && peek.profileId) {
+    try {
+      const u = await createAdminClient().auth.admin.getUserById(peek.profileId);
+      hasPassword = u.data.user?.app_metadata?.has_password === true;
+    } catch {
+      hasPassword = false;
+    }
+  }
+
+  let title = "Welcome to RETURNi";
   let message =
-    "Tap the link in your latest RETURNi receipt on WhatsApp. Can't find it? Message RETURNi on WhatsApp and we will send you a new one.";
+    "Sign in with your WhatsApp number and password. New to RETURNi? Your invitation link is in your latest RETURNi receipt on WhatsApp.";
   if (token && lookupFailed) {
-    title = "We could not check your link";
-    message = "Please try again in a moment.";
+    title = "We could not check your invitation";
+    message = "Please try again in a moment, or sign in below.";
   } else if (token && !peek) {
-    title = "This link has expired";
+    title = "This invitation has expired";
     message =
-      "Each link works once. Open your latest RETURNi receipt on WhatsApp and tap the link, or message RETURNi on WhatsApp and we will send you a new one.";
+      "Each invitation link works once. Sign in below, or open your latest RETURNi receipt on WhatsApp for a fresh link.";
   }
 
   const first = peek?.name ? peek.name.trim().split(/\s+/)[0] : "";
@@ -88,15 +100,25 @@ export default async function JoinPage({
               Drop entries are waiting.
             </p>
           </div>
-          <div className={`${card} mt-4`}>
-            <JoinButton token={token} returning={peek.registered} />
+          <div className="mt-4">
+            <JoinOptions
+              token={token}
+              maskedPhone={mask(peek.phone)}
+              registered={peek.registered}
+              hasPassword={hasPassword}
+            />
           </div>
         </>
       ) : (
-        <div className={`${card} mt-6 space-y-3`}>
-          <h1 className="text-2xl font-bold">{title}</h1>
-          <p className="text-sm text-muted">{message}</p>
-        </div>
+        <>
+          <div className={`${card} mt-6 space-y-3`}>
+            <h1 className="text-2xl font-bold">{title}</h1>
+            <p className="text-sm text-muted">{message}</p>
+          </div>
+          <div className="mt-4">
+            <JoinOptions token={null} maskedPhone="" registered={false} hasPassword={false} />
+          </div>
+        </>
       )}
     </main>
   );
