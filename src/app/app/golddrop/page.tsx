@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { Crown, Trophy } from "lucide-react";
+import { Flame, Trophy } from "lucide-react";
+import ClaimPrize, { type MyWin } from "@/components/customer/ClaimPrize";
+import ShareWin from "@/components/customer/ShareWin";
 import Countdown from "@/components/customer/Countdown";
 import { createClient } from "@/lib/supabase/server";
 import { usd } from "@/lib/format";
@@ -19,7 +21,16 @@ export default async function CustomerGoldDrop() {
   const g = data as GoldDropData | null;
   if (!g) redirect("/join");
 
-  const myWins = g.winners.filter((w) => w.isMe);
+  // Claim details and community numbers. If this fails the page still works without them.
+  const { data: wd } = await supabase.rpc("customer_gold_wins");
+  const gw = wd as {
+    inviteCode: string | null;
+    wins: MyWin[];
+    winnersThisMonth: number;
+    winnersTotal: number;
+    paidOutCents: number;
+  } | null;
+  const myWins = gw?.wins ?? [];
 
   return (
     <div className="space-y-4">
@@ -41,18 +52,17 @@ export default async function CustomerGoldDrop() {
         )}
       </section>
 
-      {myWins.length > 0 && (
-        <section className={`${card} space-y-2 border-amber-300 bg-amber-50`}>
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Crown size={18} className="text-amber-500" aria-hidden="true" />
-            Congratulations!
-          </h2>
-          {myWins.map((w, i) => (
-            <p key={i} className="text-sm">
-              You won <b>{w.prize}</b> in the draw of {longDate(w.drawAt)}. Status:{" "}
-              <b>{w.status}</b>. We will contact you on WhatsApp about collecting your prize.
-            </p>
-          ))}
+      {myWins.map((w) => (
+        <ClaimPrize key={w.id} win={w} inviteCode={gw?.inviteCode ?? null} />
+      ))}
+
+      {gw && gw.winnersTotal > 0 && (
+        <section className={`${card} flex items-center gap-3`}>
+          <Flame size={28} className="shrink-0 text-orange-500" aria-hidden="true" />
+          <p className="text-sm">
+            <b>{gw.winnersThisMonth}</b> Gold Drop {gw.winnersThisMonth === 1 ? "winner" : "winners"} this month and{" "}
+            <b>{gw.winnersTotal}</b> so far. The next winner could be you, or the friend you did not tell.
+          </p>
         </section>
       )}
 
@@ -76,6 +86,19 @@ export default async function CustomerGoldDrop() {
           weekly draw. More purchases mean more chances. You can also earn up to 3 extra entries
           a week by inviting friends from the Engagement tab. A reversed purchase loses its entry.
         </p>
+      </section>
+
+      <section className="space-y-2 rounded-2xl bg-brand-navy p-5 text-white">
+        <h2 className="text-base font-semibold">Tell your friends about Gold Drop</h2>
+        <p className="text-xs text-white/80">
+          More friends on RETURNi means more winners to cheer for. Each share earns you a free entry (up to 3 a week).
+        </p>
+        <ShareWin
+          prize="Win with every purchase"
+          inviteCode={gw?.inviteCode ?? null}
+          headline="JOIN THE DROP"
+          message="I'm in the weekly RETURNi Gold Drop. Every purchase is a chance to win. Don't miss the next draw!"
+        />
       </section>
 
       <section className={`${card} space-y-3`}>

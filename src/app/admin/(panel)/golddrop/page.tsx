@@ -6,7 +6,7 @@ import { adminAction, dayOnly, dollars, useAdminData, when } from "@/lib/admin";
 import { Badge, ErrorBox, PageHeader } from "@/components/admin/ui";
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/lib/ui";
 
-type Winner = { id: string; customerId: string; customer: string; phone: string; prize: string | null; prizeCents: number | null; status: string; at: string };
+type Winner = { id: string; customerId: string; customer: string; phone: string; prize: string | null; prizeCents: number | null; status: string; at: string; claimCode: string | null; claimMethod: string | null; claimContact: string | null; claimedAt: string | null; deadline: string | null; shares: number };
 type Draw = { id: string; name: string; status: string; startsAt: string | null; drawAt: string | null; entries: number; eligible: number; held: number; drawable: boolean; winners: Winner[] };
 const NEXT: Record<string, { to: string; label: string }[]> = {
   selected: [{ to: "notified", label: "Mark winner notified" }, { to: "cancelled", label: "Cancel" }],
@@ -56,6 +56,8 @@ function DrawCard({ d, onChanged }: { d: Draw; onChanged: () => void }) {
         <div key={w.id} className="mt-3 rounded-xl bg-surface-alt p-3 text-sm">
           <p><b>{w.prize}</b> {w.prizeCents != null && `(${dollars(w.prizeCents)})`} <Badge v={w.status} /></p>
           <p className="text-muted">Winner: <Link className="underline" href={`/admin/customers?open=${w.customerId}`}>{w.customer}</Link> · {w.phone} · selected {when(w.at)}</p>
+          <p className="mt-1">Claim code <b>{w.claimCode}</b>{w.deadline && ` · claim by ${dayOnly(w.deadline)}`} · {w.shares} {w.shares === 1 ? "share" : "shares"}</p>
+          {w.claimedAt && <p className="mt-1 rounded-lg bg-white px-2 py-1">Claimed {when(w.claimedAt)}: {w.claimMethod === "ecocash" ? `send to EcoCash ${w.claimContact}` : "customer will collect (WhatsApp them where)"}</p>}
           <p className="mt-2 flex flex-wrap gap-2">
             {(NEXT[w.status] ?? []).map((n) => <button key={n.to} type="button" className={n.to === "cancelled" ? btnGhost + " !py-1 text-xs" : btnPrimary + " !py-1 text-xs"} onClick={() => move(w, n.to)}>{n.label}</button>)}
           </p>
